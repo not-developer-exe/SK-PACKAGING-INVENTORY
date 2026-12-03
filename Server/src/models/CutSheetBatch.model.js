@@ -24,7 +24,7 @@ const cutSheetBatchSchema = new mongoose.Schema({
   }],
   notes: { type: String, trim: true, maxlength: 1000, default: '' },
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-  status: { type: String, enum: ['available', 'partially_used', 'consumed'], default: 'available' }
+  status: { type: String, enum: ['available', 'partially_used', 'consumed', 'reversed'], default: 'available' }
 }, { timestamps: true });
 
 cutSheetBatchSchema.index({ companyKey: 1, cutDate: -1 });
