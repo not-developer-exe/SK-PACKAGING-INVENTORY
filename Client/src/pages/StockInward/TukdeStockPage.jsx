@@ -17,6 +17,8 @@ export default function TukdeStockPage() {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
   const [qualityFilter, setQualityFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [weightFilter, setWeightFilter] = useState('all');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [selected, setSelected] = useState(null);
@@ -41,14 +43,24 @@ export default function TukdeStockPage() {
   useEffect(() => { load(); }, []);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const terms = search.trim().toLowerCase().split(/\\s+/).filter(Boolean);
     return items.filter(item => {
-      const text = [item.tukdeCode, item.sourceGroup, item.widthInches, item.bf, item.gsm, item.quality, item.status].join(' ').toLowerCase();
-      return (!q || text.includes(q)) &&
+      const qualityName = item.quality === 'GY' ? 'golden yellow gy' : 'natural';
+      const statusName = item.status === 'pending_specification' ? 'needs specification pending'
+        : item.status === 'partial' ? 'partially used partial'
+          : item.status === 'consumed' ? 'consumed' : 'available';
+      const searchable = [
+        item.tukdeCode, item.sourceGroup, item.widthInches, item.bf, item.gsm,
+        item.tukdeType, qualityName, item.quality, statusName, item.status,
+        item.weightSource, item.remainingWeightKg, item.ratePerKg, item.stockValue
+      ].join(' ').toLowerCase();
+      return terms.every(term => searchable.includes(term)) &&
         (typeFilter === 'all' || item.tukdeType === typeFilter) &&
-        (qualityFilter === 'all' || item.quality === qualityFilter);
+        (qualityFilter === 'all' || item.quality === qualityFilter) &&
+        (statusFilter === 'all' || item.status === statusFilter) &&
+        (weightFilter === 'all' || item.weightSource === weightFilter);
     });
-  }, [items, search, typeFilter, qualityFilter]);
+  }, [items, search, typeFilter, qualityFilter, statusFilter, weightFilter]);
 
   const openVerify = item => {
     setSelected(item);
@@ -119,7 +131,7 @@ export default function TukdeStockPage() {
         <div className="space-y-3 border-b border-slate-100 p-4">
           <div className="relative">
             <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search Tukde code, size, BF, GSM, source group..." className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" />
+            <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search Tukde code, source, size, BF, GSM, quality or status…" className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" />
           </div>
           <div className="flex flex-wrap gap-2">
             <FilterButton active={typeFilter === 'all'} onClick={() => setTypeFilter('all')}>All types</FilterButton>
@@ -129,6 +141,30 @@ export default function TukdeStockPage() {
             <FilterButton active={qualityFilter === 'all'} onClick={() => setQualityFilter('all')}>All qualities</FilterButton>
             <FilterButton active={qualityFilter === 'Natural'} onClick={() => setQualityFilter('Natural')}>Natural</FilterButton>
             <FilterButton active={qualityFilter === 'GY'} onClick={() => setQualityFilter('GY')}>GY</FilterButton>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="text-xs font-medium text-slate-500">Status
+              <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+                <option value="all">All statuses</option>
+                <option value="available">Available</option>
+                <option value="pending_specification">Needs specification</option>
+                <option value="partial">Partially used</option>
+                <option value="consumed">Consumed</option>
+              </select>
+            </label>
+            <label className="text-xs font-medium text-slate-500">Weight basis
+              <select value={weightFilter} onChange={e => setWeightFilter(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+                <option value="all">All weights</option>
+                <option value="estimated">Estimated</option>
+                <option value="verified">Verified</option>
+              </select>
+            </label>
+          </div>
+          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+            <span>Showing <strong className="text-slate-700">{filtered.length}</strong> of {items.length} Tukde pieces</span>
+            {(search || typeFilter !== 'all' || qualityFilter !== 'all' || statusFilter !== 'all' || weightFilter !== 'all') && (
+              <button type="button" onClick={() => { setSearch(''); setTypeFilter('all'); setQualityFilter('all'); setStatusFilter('all'); setWeightFilter('all'); }} className="font-semibold text-blue-700 hover:text-blue-900">Clear filters</button>
+            )}
           </div>
         </div>
 
@@ -163,7 +199,7 @@ export default function TukdeStockPage() {
                   <td className="px-4 py-3"><button onClick={() => openVerify(item)} disabled={!canVerify || item.status === 'consumed' || item.status === 'partial'} title={!canVerify ? 'Admin access required to verify stock.' : undefined} className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40"><Scale size={13} className="mr-1 inline" />{canVerify ? 'Verify' : 'Admin only'}</button></td>
                 </tr>
               ))}
-              {!loading && !filtered.length && <tr><td colSpan={10} className="p-10 text-center text-slate-500">No Tukde opening stock has been posted yet. The register is ready for the workbook migration.</td></tr>}
+              {!loading && !filtered.length && <tr><td colSpan={10} className="p-10 text-center text-slate-500">{items.length ? 'No Tukde pieces match these filters. Try different terms or clear the filters.' : 'No Tukde opening stock has been posted yet. The register is ready for the workbook migration.'}</td></tr>}
               {loading && <tr><td colSpan={10} className="p-10 text-center text-slate-500">Loading Tukde stock…</td></tr>}
             </tbody>
           </table>
