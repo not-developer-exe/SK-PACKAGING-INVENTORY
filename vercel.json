@@ -1,7 +1,7 @@
 {
   "version": 2,
   "buildCommand": "npm --prefix Client run build",
-  "installCommand": "npm --prefix Server ci && npm --prefix Client ci",
+  "installCommand": "npm --prefix Server ci --omit=dev && npm --prefix Client ci --include=dev",
   "outputDirectory": "Client/dist",
   "functions": {
     "api/[...path].js": {
