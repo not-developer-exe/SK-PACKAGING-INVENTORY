@@ -99,39 +99,39 @@ function Sidebar({ mobileOpen, onClose }) {
   });
 
   const navigation = [
-    { group: 'Overview', items: [{ name: 'Dashboard', path: '/', icon: LayoutDashboard }] },
+    { group: 'Overview', items: [{ name: 'Dashboard', path: '/', icon: LayoutDashboard, permission: 'dashboard.view' }] },
     { group: 'Accounts & Sales', items: [
-      { name: 'Customers & Suppliers', path: '/parties', icon: Users },
-      { name: 'Sales Invoices', path: '/sales', icon: FileText },
-      { name: 'SK B Sales', path: '/b-sales', icon: Receipt },
-      { name: 'Purchase & Stock Inward', path: '/inventory/inward', icon: ArrowDownToLine },
-      { name: 'Expenses', path: '/expenses', icon: Receipt },
-      { name: 'Bank & Cash', path: '/finance', icon: Wallet },
+      { name: 'Customers & Suppliers', path: '/parties', icon: Users, permission: 'parties.view' },
+      { name: 'Sales Invoices', path: '/sales', icon: FileText, permission: 'sales.view' },
+      { name: 'SK B Sales', path: '/b-sales', icon: Receipt, permission: 'sales.view' },
+      { name: 'Purchase & Stock Inward', path: '/inventory/inward', icon: ArrowDownToLine, permission: 'inward.view' },
+      { name: 'Expenses', path: '/expenses', icon: Receipt, permission: 'expenses.view' },
+      { name: 'Bank & Cash', path: '/finance', icon: Wallet, permission: 'finance.view' },
       ...(user?.role === 'admin' ? [{ name: 'Firm Details', path: '/settings/company', icon: Building2 }] : []),
-      { name: 'Customer & Supplier Dues', path: '/reports/financial-health', icon: Wallet },
-      { name: 'Profit & Loss', path: '/reports/profit-loss', icon: ChartNoAxesCombined },
-      { name: 'Daily & Monthly Reports', path: '/reports/activity', icon: ChartNoAxesCombined },
-      { name: 'Sales Reconciliation', path: '/reports/sales-reconciliation', icon: ClipboardCheck },
-      { name: 'New GST Invoice', path: '/sales/new', icon: FilePlus2 }
+      { name: 'Customer & Supplier Dues', path: '/reports/financial-health', icon: Wallet, permission: 'reports.view' },
+      { name: 'Profit & Loss', path: '/reports/profit-loss', icon: ChartNoAxesCombined, permission: 'reports.view' },
+      { name: 'Daily & Monthly Reports', path: '/reports/activity', icon: ChartNoAxesCombined, permission: 'reports.view' },
+      { name: 'Sales Reconciliation', path: '/reports/sales-reconciliation', icon: ClipboardCheck, permission: 'reports.view' },
+      { name: 'New GST Invoice', path: '/sales/new', icon: FilePlus2, permission: 'sales.create' }
     ] },
     { group: 'Stock', items: [
-      { name: 'Reel Stock', path: '/inventory/reels', icon: Package },
-      { name: 'Tukde & Offcuts', path: '/inventory/tukde', icon: Scissors },
-      { name: 'Workbook Opening Baseline', path: '/inventory/opening-baseline', icon: BookOpen },
-      { name: 'Raw Material Stock', path: '/inventory/raw-materials', icon: ArrowDownToLine },
-      { name: 'Stock Register', path: '/inventory/ledger', icon: BookOpen },
-      { name: 'Inventory Valuation', path: '/reports/inventory-valuation', icon: ChartNoAxesCombined },
-      { name: 'Finished Goods Stock', path: '/operations/finished-goods', icon: Package }
+      { name: 'Reel Stock', path: '/inventory/reels', icon: Package, permission: 'stock.view' },
+      { name: 'Tukde & Offcuts', path: '/inventory/tukde', icon: Scissors, permission: 'tukde.view' },
+      { name: 'Workbook Opening Baseline', path: '/inventory/opening-baseline', icon: BookOpen, permission: 'stock.view' },
+      { name: 'Raw Material Stock', path: '/inventory/raw-materials', icon: ArrowDownToLine, permission: 'rawMaterials.view' },
+      { name: 'Stock Register', path: '/inventory/ledger', icon: BookOpen, permission: 'stock.view' },
+      { name: 'Inventory Valuation', path: '/reports/inventory-valuation', icon: ChartNoAxesCombined, permission: 'reports.view' },
+      { name: 'Finished Goods Stock', path: '/operations/finished-goods', icon: Package, permission: 'conversion.view' }
     ] },
     { group: 'Reports & Administration', items: [
-      { name: 'Opening Stock', path: '/admin/opening-stock', icon: ShieldCheck },
-      ...(user?.role === 'admin' ? [{ name: 'User Management', path: '/admin/users', icon: Users }] : []),
-      { name: 'Stock Reconciliation', path: '/admin/stock-reconciliation', icon: ClipboardCheck },
+      { name: 'Opening Stock', path: '/admin/opening-stock', icon: ShieldCheck, permission: 'stock.view' },
+      ...(user?.role === 'admin' ? [{ name: 'Users & Permissions', path: '/admin/users', icon: Users }] : []),
+      { name: 'Stock Reconciliation', path: '/admin/stock-reconciliation', icon: ClipboardCheck, permission: 'reports.view' },
       ...(user?.role === 'admin' ? [{ name: 'Data Console', path: '/admin/data', icon: Database }] : []),
-      { name: 'Product Details', path: '/admin/products', icon: ClipboardCheck }
+      { name: 'Product Details', path: '/admin/products', icon: ClipboardCheck, permission: 'products.view' }
     ] },
     { group: 'Factory', items: [
-      { name: 'Factory Work', path: '/factory', icon: Factory },
+      { name: 'Factory Work', path: '/factory', icon: Factory, permission: ['production.view', 'reelCutting.view', 'pasting.view', 'conversion.view', 'dispatch.view'] },
       ...(user?.role === 'admin' ? [{ name: 'Box Costing Workspace', path: '/box-costing/', icon: Calculator, external: true }] : [])
     ] },
     ...(user?.role === 'admin' ? [{ group: 'NSB Industrial Solutions', items: [
@@ -205,7 +205,12 @@ function Sidebar({ mobileOpen, onClose }) {
 
         <nav aria-label="Main navigation" className={`erp-scrollbar min-h-0 flex-1 overflow-y-auto px-2 py-4 ${collapsed ? 'lg:px-2' : ''}`}>
           {navigation.map((section) => {
-            const filteredItems = section.items.filter((item) => !search.trim() || item.name.toLowerCase().includes(search.trim().toLowerCase()));
+            const filteredItems = section.items.filter((item) => {
+              const allowed = !item.permission || user?.role === 'admin' || (Array.isArray(item.permission)
+                ? item.permission.some((permission) => user?.permissions?.[permission] === true)
+                : user?.permissions?.[item.permission] === true);
+              return allowed && (!search.trim() || item.name.toLowerCase().includes(search.trim().toLowerCase()));
+            });
             if (!filteredItems.length) return null;
             const expanded = Boolean(openGroups[section.group]) || Boolean(search.trim());
             return (
