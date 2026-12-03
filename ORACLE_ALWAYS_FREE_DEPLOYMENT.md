@@ -40,11 +40,11 @@ cd SK-PACKAGING-INVENTORY
 sudo bash deploy/oracle/setup.sh
 ```
 
-The script installs Docker, prompts for the Atlas URI without echoing it, generates a JWT secret locally, writes Server/.env with mode 600, and starts only the ERP API and frontend. It does not set an owner password or run a seed script.
+The script installs Docker, prompts for the Atlas URI without echoing it, asks for an ERP hostname, generates a JWT secret locally, writes both env files with mode 600, and starts the ERP API, frontend and Caddy. Caddy obtains and renews HTTPS certificates automatically once DNS points to the VM and ports 80/443 are reachable. It does not set an owner password or run a seed script.
 
 ## 4. HTTPS
 
-The initial stack listens on port 80. Before using live business data, point a domain A record to the VM public IP and configure Caddy or Nginx with Let's Encrypt on ports 80/443. Do not expose API port 5001 publicly.
+Point your domain A record to the VM public IP before running setup. If you do not own a domain, you can register a free DuckDNS hostname and point it to the VM IP. Caddy automatically obtains and renews HTTPS certificates. Do not expose API port 5001 publicly.
 
 ## 5. Verify
 
