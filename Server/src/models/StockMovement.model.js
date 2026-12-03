@@ -16,12 +16,12 @@ const stockMovementSchema = new mongoose.Schema({
   },
   referenceModel: {
     type: String,
-    enum: ['InwardReceipt', 'ProductionRun', 'PastingRun', 'CorrugatedSheet', 'FacingMaterialBatch', 'FinishedBox', 'Dispatch', 'ReelUnit', 'OpeningStockAdjustment', 'StockReconciliation', 'JobWorkOrder', 'CutSheetBatch']
+    enum: ['InwardReceipt', 'ProductionRun', 'PastingRun', 'CorrugatedSheet', 'FacingMaterialBatch', 'FinishedBox', 'Dispatch', 'ReelUnit', 'TukdeUnit', 'OpeningStockAdjustment', 'StockReconciliation', 'JobWorkOrder', 'CutSheetBatch']
   },
   itemType: {
     type: String,
     required: true,
-    enum: ['reel', 'sheet', 'facing_material', 'finished_good']
+    enum: ['reel', 'tukde', 'sheet', 'facing_material', 'finished_good']
   },
   specificationSummary: { type: String, required: true },
   quantityChange: { type: Number, required: true },
