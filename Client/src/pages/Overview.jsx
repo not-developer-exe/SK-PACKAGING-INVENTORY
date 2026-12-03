@@ -101,7 +101,11 @@ export default function Overview() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const displayName = (user?.name || user?.email || 'there').trim().split(/\s+/)[0];
-  const hour = new Date().getHours();
+  const hour = Number(new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    hourCycle: 'h23'
+  }).format(new Date()));
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const today = new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata',
@@ -109,7 +113,7 @@ export default function Overview() {
     day: 'numeric',
     month: 'long',
     year: 'numeric'
-  });
+  }).format(new Date());
 
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
