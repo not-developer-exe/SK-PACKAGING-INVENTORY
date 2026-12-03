@@ -44,6 +44,7 @@ import NSBOverviewPage from './pages/NSB/NSBOverviewPage';
 import FinancePage from './pages/Finance/FinancePage';
 import CompanyProfilePage from './pages/Settings/CompanyProfilePage';
 import RouteErrorBoundary from './components/RouteErrorBoundary';
+import FactoryPageShell from './components/FactoryPageShell';
 import { DialogProvider } from './context/DialogContext';
 
 function RequireAuth() {
@@ -157,7 +158,7 @@ export default function App() {
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
           <Route index element={<Overview />} />
-          <Route path="factory" element={<FactoryWorkPage />} />
+          <Route path="factory" element={<FactoryPageShell><FactoryWorkPage /></FactoryPageShell>} />
           <Route path="nsb" element={user?.role === 'admin' ? <NSBOverviewPage /> : <Navigate to="/" replace />} />
           <Route path="nsb/expenses" element={user?.role === 'admin' ? <ExpensesPage company="nsb" /> : <Navigate to="/" replace />} />
           <Route path="nsb/finance" element={user?.role === 'admin' ? <FinancePage company="nsb" /> : <Navigate to="/" replace />} />
@@ -191,15 +192,15 @@ export default function App() {
           <Route path="inventory/raw-materials" element={<RawMaterialPage />} />
           <Route path="inventory/inwards" element={<Navigate to="/inventory/inward" replace />} />
           <Route path="inventory/ledger" element={<StockLedgerPage />} />
-          <Route path="operations/production" element={<ProductionPage />} />
-          <Route path="operations/pasting" element={<SheetPastingPage />} />
-          <Route path="operations/production-intelligence" element={<ProductionIntelligencePage />} />
-          <Route path="operations/conversion" element={<ConversionPage />} />
-          <Route path="operations/dispatch" element={<DispatchPage />} />
-          <Route path="operations/finished-goods" element={<FinishedGoodsPage />} />
-          <Route path="operations/reel-cutting" element={<ReelCuttingPage />} />
-          <Route path="operations/job-work" element={<JobWorkPage />} />
-          <Route path="operations/waste" element={<WasteRegisterPage />} />
+          <Route path="operations/production" element={<FactoryPageShell><ProductionPage /></FactoryPageShell>} />
+          <Route path="operations/pasting" element={<FactoryPageShell><SheetPastingPage /></FactoryPageShell>} />
+          <Route path="operations/production-intelligence" element={<FactoryPageShell><ProductionIntelligencePage /></FactoryPageShell>} />
+          <Route path="operations/conversion" element={<FactoryPageShell><ConversionPage /></FactoryPageShell>} />
+          <Route path="operations/dispatch" element={<FactoryPageShell><DispatchPage /></FactoryPageShell>} />
+          <Route path="operations/finished-goods" element={<FactoryPageShell><FinishedGoodsPage /></FactoryPageShell>} />
+          <Route path="operations/reel-cutting" element={<FactoryPageShell><ReelCuttingPage /></FactoryPageShell>} />
+          <Route path="operations/job-work" element={<FactoryPageShell><JobWorkPage /></FactoryPageShell>} />
+          <Route path="operations/waste" element={<FactoryPageShell><WasteRegisterPage /></FactoryPageShell>} />
           <Route path="admin/opening-stock" element={<OpeningStockPage />} />
           <Route path="admin/users" element={user?.role === 'admin' ? <UserManagementPage /> : <Navigate to="/" replace />} />
           <Route path="admin/stock-reconciliation" element={<StockReconciliationPage />} />
