@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Boxes, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 
 export default function LoginPage() {
@@ -26,7 +26,7 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
       <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-xl shadow-slate-200/50">
         <div className="mb-8 flex flex-col items-center justify-center text-center">
-          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-600/20"><Boxes size={28} /></div>
+          <img src="/brand-mark.svg" alt="SK Packaging" className="mb-5 h-16 w-16 rounded-2xl shadow-lg shadow-slate-900/15" />
           <h2 className="text-2xl font-bold tracking-tight text-slate-900">SK Packaging</h2>
           <p className="mt-2 text-sm text-slate-500">Sign in to access your inventory and operations dashboard.</p>
         </div>

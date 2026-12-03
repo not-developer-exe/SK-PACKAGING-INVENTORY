@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+      - deploy/oracle-always-free
+      - deploy/vercel-erp
       - fix/production-readiness-foundation
       - feat/operating-expenses-and-admin-controls
   pull_request:
@@ -93,6 +95,7 @@ jobs:
 
   compose-box-costing:
     name: Validate same-origin calculator deployment
+    if: github.ref != 'refs/heads/deploy/oracle-always-free'
     runs-on: ubuntu-latest
     steps:
       - name: Check out ERP repository

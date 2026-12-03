@@ -1,12 +1,14 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
+const { DEFAULT_ACCOUNTANT_PERMISSIONS } = require('../config/permissions');
 
 const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   password: { type: String, required: true },
   name: { type: String, required: true },
   role: { type: String, enum: ['admin', 'accountant'], default: 'accountant' },
-  isActive: { type: Boolean, default: true }
+  isActive: { type: Boolean, default: true },
+  permissions: { type: mongoose.Schema.Types.Mixed, default: () => ({ ...DEFAULT_ACCOUNTANT_PERMISSIONS }) }
 }, { timestamps: true });
 
 // Mongoose 8+ async pre-save hook (do NOT pass `next` with async)

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="c" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse"><stop stop-color="#ffd39b"/><stop offset=".48" stop-color="#c8793f"/><stop offset="1" stop-color="#8f4828"/></linearGradient>
+<linearGradient id="s" x1="12" y1="12" x2="49" y2="52" gradientUnits="userSpaceOnUse"><stop stop-color="#fffdf7"/><stop offset="1" stop-color="#c7d0dc"/></linearGradient>
+</defs>
+<rect x="2" y="2" width="60" height="60" rx="14" fill="#0b1424"/><rect x="2.8" y="2.8" width="58.4" height="58.4" rx="13.2" stroke="url(#c)" stroke-width="1.6"/>
+<path d="M18 24 31.5 15 46 24 32 32Z" fill="url(#c)"/><path d="M18 24v12l14 9V32Z" fill="#b96e3d"/><path d="M46 24v12l-14 9V32Z" fill="#8f4828"/>
+<path d="M13 42c0-5.5 4.2-9 10-9h5v5h-5c-2.2 0-3.5 1.2-3.5 3s1.3 3 3.5 3h4.5v5H23c-6 0-10-2.6-10-7Z" fill="url(#s)"/><path d="M34 33h5v7l7-7h7L43 42l10 10h-7l-7-7v7h-5Z" fill="url(#s)"/><path d="M12 55h40" stroke="url(#c)" stroke-width="1.4" stroke-linecap="round"/>
+</svg>

@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const User = require('../models/User.model');
 const Sequence = require('../models/Sequence.model');
 const writeAuditLog = require('../utils/writeAuditLog');
+const { PERMISSION_KEYS, normalizePermissions } = require('../config/permissions');
 
 const publicUser = (user) => ({
   id: user._id,
@@ -10,7 +11,8 @@ const publicUser = (user) => ({
   role: user.role,
   isActive: user.isActive,
   createdAt: user.createdAt,
-  updatedAt: user.updatedAt
+  updatedAt: user.updatedAt,
+  permissions: normalizePermissions(user.permissions)
 });
 
 exports.listUsers = async (req, res) => {
@@ -52,7 +54,7 @@ exports.createUser = async (req, res) => {
 };
 
 exports.updateUser = async (req, res) => {
-  const { name, role, isActive, password } = req.body || {};
+  const { name, role, isActive, password, permissions } = req.body || {};
   if (name !== undefined && (typeof name !== 'string' || name.trim().length < 2)) {
     return res.status(400).json({ message: 'Name must contain at least 2 characters.' });
   }
@@ -64,6 +66,16 @@ exports.updateUser = async (req, res) => {
   }
   if (isActive !== undefined && typeof isActive !== 'boolean') {
     return res.status(400).json({ message: 'isActive must be a boolean.' });
+  }
+  if (permissions !== undefined) {
+    if (!permissions || typeof permissions !== 'object' || Array.isArray(permissions)) {
+      return res.status(400).json({ message: 'Permissions must be provided as an object.' });
+    }
+    const unknownKeys = Object.keys(permissions).filter((key) => !PERMISSION_KEYS.includes(key));
+    const invalidValues = Object.entries(permissions).some(([key, value]) => PERMISSION_KEYS.includes(key) && typeof value !== 'boolean');
+    if (unknownKeys.length || invalidValues) {
+      return res.status(400).json({ message: 'One or more operation permissions are invalid.' });
+    }
   }
   if (password !== undefined && (typeof password !== 'string' || password.length < 12 || password.length > 128)) {
     return res.status(400).json({ message: 'New password must contain 12 to 128 characters.' });
@@ -96,11 +108,12 @@ exports.updateUser = async (req, res) => {
         throw Object.assign(new Error('You cannot deactivate your own account.'), { statusCode: 400 });
       }
 
-      const before = { name: user.name, role: user.role, isActive: user.isActive };
+      const before = { name: user.name, role: user.role, isActive: user.isActive, permissions: normalizePermissions(user.permissions) };
       if (name !== undefined) user.name = name.trim();
       user.role = isOwnerAccount ? 'admin' : 'accountant';
       if (isActive !== undefined) user.isActive = isActive;
       if (password !== undefined) user.password = password;
+      if (permissions !== undefined && !isOwnerAccount) user.permissions = normalizePermissions(permissions);
       await user.save({ session });
 
       await writeAuditLog(req, {
@@ -111,7 +124,7 @@ exports.updateUser = async (req, res) => {
         summary: 'User account updated: ' + user.email,
         metadata: {
           before,
-          after: { name: user.name, role: user.role, isActive: user.isActive },
+          after: { name: user.name, role: user.role, isActive: user.isActive, permissions: normalizePermissions(user.permissions) },
           passwordReset: password !== undefined
         }
       }, session);

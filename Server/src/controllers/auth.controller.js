@@ -1,5 +1,6 @@
 const User = require('../models/User.model');
 const jwt = require('jsonwebtoken');
+const { normalizePermissions } = require('../config/permissions');
 
 const cookieOptions = () => ({
   httpOnly: true,
@@ -24,7 +25,17 @@ exports.login = async (req, res) => {
 
   try {
     const user = await User.findOne({ email });
-    if (!user || !user.isActive || !(await user.comparePassword(password))) {
+    const passwordMatches = Boolean(user && user.isActive && await user.comparePassword(password));
+
+    if (!user || !user.isActive || !passwordMatches) {
+      // Never log the email or password. These booleans let production logs
+      // distinguish a wrong DB/user lookup from a genuine password mismatch.
+      console.warn('[AUTH] Login rejected', {
+        database: User.db.name,
+        accountFound: Boolean(user),
+        accountActive: Boolean(user?.isActive),
+        passwordMatches
+      });
       return res.status(401).json({ message: 'Invalid email or password' });
     }
 
@@ -32,7 +43,7 @@ exports.login = async (req, res) => {
     const ownerEmail = String(process.env.ADMIN_EMAIL || 'official.additya.singh@gmail.com').trim().toLowerCase();
     const role = user.email.trim().toLowerCase() === ownerEmail ? 'admin' : 'accountant';
     return res.json({
-      user: { id: user._id, name: user.name, email: user.email, role }
+      user: { id: user._id, name: user.name, email: user.email, role, permissions: normalizePermissions(user.permissions) }
     });
   } catch (error) {
     console.error('[AUTH] Login failed:', error.message);
@@ -42,7 +53,7 @@ exports.login = async (req, res) => {
 
 exports.getMe = async (req, res) => {
   return res.json({
-    user: { id: req.user._id, name: req.user.name, email: req.user.email, role: req.user.role }
+    user: { id: req.user._id, name: req.user.name, email: req.user.email, role: req.user.role, permissions: normalizePermissions(req.user.permissions) }
   });
 };
 

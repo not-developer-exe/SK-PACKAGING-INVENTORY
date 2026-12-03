@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User.model');
+const { normalizePermissions } = require('../config/permissions');
 
 const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
 
@@ -26,6 +27,7 @@ exports.protect = async (req, res, next) => {
       user.role = 'accountant';
     }
 
+    user.permissions = normalizePermissions(user.permissions);
     req.user = user;
     return next();
   } catch (error) {

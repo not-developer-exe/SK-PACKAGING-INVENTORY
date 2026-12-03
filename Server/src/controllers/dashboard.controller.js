@@ -56,19 +56,22 @@ exports.getDashboardStats = async (req, res) => {
         .lean()
     ]);
 
+    const isAdmin = req.user?.role === 'admin';
+    const canView = (permission) => isAdmin || req.user?.permissions?.[permission] === true;
+
     return res.json({
-      reels: {
+      reels: canView('stock.view') ? {
         count: reelStats[0]?.totalReels ?? 0,
         weightKg: reelStats[0]?.totalWeight ?? 0
-      },
-      boxes: {
+      } : null,
+      boxes: canView('conversion.view') ? {
         batches: boxStats[0]?.totalBatches ?? 0,
         count: boxStats[0]?.totalBoxes ?? 0
-      },
-      waste: {
+      } : null,
+      waste: canView('waste.view') ? {
         thisMonthKg: wasteStats[0]?.totalWaste ?? 0
-      },
-      recentActivity: recentDispatches
+      } : null,
+      recentActivity: canView('dispatch.view') ? recentDispatches : null
     });
   } catch (error) {
     console.error('[DASHBOARD ERROR]', error.message);

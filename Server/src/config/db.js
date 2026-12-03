@@ -4,14 +4,21 @@ const User = require('../models/User.model');
 const connectDB = async () => {
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is required');
 
+  // Explicitly select the production database when configured. This avoids an
+  // Atlas connection string with an empty or stale pathname silently opening
+  // the driver's default database instead of the ERP database.
+  const databaseName = typeof process.env.MONGODB_DB_NAME === 'string'
+    ? process.env.MONGODB_DB_NAME.trim()
+    : '';
   const conn = await mongoose.connect(process.env.MONGODB_URI, {
+    ...(databaseName ? { dbName: databaseName } : {}),
     serverSelectionTimeoutMS: 10000
   });
   const topology = await mongoose.connection.db.admin().command({ hello: 1 });
   if (!topology.setName && topology.msg !== 'isdbgrid') {
     throw new Error('MongoDB replica set or sharded cluster required. Transactions are used for stock, invoices, payments and audit-safe workflows.');
   }
-  console.info(`MongoDB connected: ${conn.connection.host} (transaction-capable topology)`);
+  console.info(`MongoDB connected: ${conn.connection.host} / ${mongoose.connection.name} (transaction-capable topology)`);
 
   // Keep the two designated accounts aligned with the deployment configuration.
   // Use the raw collection so legacy external-auth records do not trigger Mongoose
@@ -55,8 +62,10 @@ const connectDB = async () => {
 
   // No other account may retain administrator privileges, even if it was
   // previously promoted manually before the owner-only policy was introduced.
+  // Only demote other administrator accounts. Do not rewrite unrelated user
+  // roles during deployment startup; employee roles are managed explicitly.
   await User.collection.updateMany(
-    { email: { $ne: adminEmail }, role: { $ne: 'accountant' } },
+    { email: { $ne: adminEmail }, role: 'admin' },
     { $set: { role: 'accountant' } }
   );
 

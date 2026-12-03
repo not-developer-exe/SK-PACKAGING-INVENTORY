@@ -1,11 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const { protect } = require('../middlewares/auth.middleware');
+const { requirePermission } = require('../middlewares/permission.middleware');
 const { listMaterials, createMaterial, recordMovement, getMovements, updateMaterialUnit } = require('../controllers/rawMaterial.controller');
 router.use(protect);
-router.get('/', listMaterials);
-router.post('/', createMaterial);
-router.patch('/:id/uom', updateMaterialUnit);
-router.get('/movements', getMovements);
-router.post('/movements', recordMovement);
+router.get('/', requirePermission('rawMaterials.view'), listMaterials);
+router.post('/', requirePermission('rawMaterials.create'), createMaterial);
+router.patch('/:id/uom', requirePermission('rawMaterials.edit'), updateMaterialUnit);
+router.get('/movements', requirePermission('rawMaterials.view'), getMovements);
+router.post('/movements', requirePermission('rawMaterials.movement'), recordMovement);
 module.exports = router;
