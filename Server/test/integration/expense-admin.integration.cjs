@@ -645,6 +645,12 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
   });
   assert.equal(conversion.status, 201);
   const finishedBox = await FinishedBox.findOne({ batchNumber: conversion.data.batchNumber });
+  const qualityApproval = await api('/api/dispatch/finished-goods/' + String(finishedBox._id) + '/quality', {
+    method: 'PATCH',
+    body: { qualityStatus: 'approved', qualityNotes: 'Integration test quality inspection passed.' }
+  });
+  assert.equal(qualityApproval.status, 200);
+  assert.equal(qualityApproval.data.box.qualityStatus, 'approved');
   assert.equal(finishedBox.quantityProduced, 1000);
   assert.equal(finishedBox.quantityAvailable, 1000);
   assert.equal(finishedBox.costingStatus, 'available');
