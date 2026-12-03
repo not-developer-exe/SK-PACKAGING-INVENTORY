@@ -124,9 +124,9 @@ function Sidebar({ mobileOpen, onClose }) {
       { name: 'Finished Goods Stock', path: '/operations/finished-goods', icon: Package, permission: 'conversion.view' }
     ] },
     { group: 'Reports & Administration', items: [
-      { name: 'Opening Stock', path: '/admin/opening-stock', icon: ShieldCheck, permission: 'stock.view' },
+      ...(user?.role === 'admin' ? [{ name: 'Opening Stock', path: '/admin/opening-stock', icon: ShieldCheck }] : []),
       ...(user?.role === 'admin' ? [{ name: 'Users & Permissions', path: '/admin/users', icon: Users }] : []),
-      { name: 'Stock Reconciliation', path: '/admin/stock-reconciliation', icon: ClipboardCheck, permission: 'reports.view' },
+      ...(user?.role === 'admin' ? [{ name: 'Stock Reconciliation', path: '/admin/stock-reconciliation', icon: ClipboardCheck }] : []),
       ...(user?.role === 'admin' ? [{ name: 'Data Console', path: '/admin/data', icon: Database }] : []),
       { name: 'Product Details', path: '/admin/products', icon: ClipboardCheck, permission: 'products.view' }
     ] },
