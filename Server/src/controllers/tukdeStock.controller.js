@@ -15,9 +15,16 @@ const asNumber = (value) => Number(value?.toString?.() ?? value ?? 0) || 0;
 
 exports.getTukdeStock = async (req, res) => {
   try {
-    const items = await TukdeUnit.find(companyFilter(req))
-      .sort({ tukdeType: 1, bf: 1, gsm: 1, widthInches: 1, tukdeCode: 1 })
-      .lean();
+    const [items, imports] = await Promise.all([
+      TukdeUnit.find(companyFilter(req))
+        .sort({ tukdeType: 1, bf: 1, gsm: 1, widthInches: 1, tukdeCode: 1 })
+        .lean(),
+      TukdeOpeningImport.find(companyFilter(req))
+        .populate('createdBy', 'name email')
+        .sort({ stockDate: -1, createdAt: -1 })
+        .limit(100)
+        .lean()
+    ]);
 
     const visible = items.filter(item => item.status !== 'consumed');
     const summary = visible.reduce((acc, item) => {
@@ -45,7 +52,12 @@ exports.getTukdeStock = async (req, res) => {
         ...summary,
         weightKg: Number(summary.weightKg.toFixed(3)),
         value: Number(summary.value.toFixed(2))
-      }
+      },
+      imports: imports.map(importRecord => ({
+        ...importRecord,
+        totalWeightKg: asNumber(importRecord.totalWeightKg),
+        totalValue: asNumber(importRecord.totalValue)
+      }))
     });
   } catch (error) {
     console.error('[TUKDE STOCK] Fetch failed:', error.message);
