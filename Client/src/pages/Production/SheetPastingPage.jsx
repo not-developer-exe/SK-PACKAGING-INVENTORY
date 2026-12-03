@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import axiosClient from '../../api/axiosClient';
+import SearchableSelect from '../../components/SearchableSelect';
 import { pastingService } from '../../services/pastingService';
 import { conversionService } from '../../services/conversionService';
 import { Loader2, Layers, RefreshCw } from 'lucide-react';
@@ -58,9 +59,33 @@ export default function SheetPastingPage() {
       <div><label className={label}>Production date *</label><input className={field} type="date" required value={form.runDate} onChange={e=>setForm({...form,runDate:e.target.value})}/></div>
       <div><label className={label}>Worker / operator *</label><input className={field} required value={form.operatorName} onChange={e=>setForm({...form,operatorName:e.target.value})}/></div>
       <div><label className={label}>Machine / line</label><input className={field} value={form.machineName} onChange={e=>setForm({...form,machineName:e.target.value})}/></div>
-      <div className="md:col-span-2"><label className={label}>2-ply cut sheet batch *</label><select className={field} required value={form.sourceSheetId} onChange={e=>setForm({...form,sourceSheetId:e.target.value})}><option value="">Select 2-ply stock</option>{sheets.map(s=><option key={s._id} value={s._id}>{s.lengthInches} × {s.widthInches} in · {s.sheetCount} sheets · {kg(s.totalWeightKg).toFixed(2)} kg</option>)}</select></div>
+      <div className="md:col-span-2"><label className={label}>2-ply cut sheet batch *</label><SearchableSelect
+  required
+  value={form.sourceSheetId}
+  onChange={value => setForm({ ...form, sourceSheetId: value })}
+  placeholder="Search cut-sheet size or batch…"
+  selectPlaceholder="Select 2-ply stock"
+  selectClassName={field}
+  options={sheets.map(s => ({
+    value: s._id,
+    label: (s.batchNumber || '2-ply batch') + ' · ' + s.lengthInches + ' × ' + s.widthInches + ' in · ' + s.sheetCount + ' sheets · ' + kg(s.totalWeightKg).toFixed(2) + ' kg',
+    searchText: [s.batchNumber, s.lengthInches, s.widthInches, s.sheetCount, kg(s.totalWeightKg)].join(' ')
+  }))}
+/></div>
       <div><label className={label}>2-ply sheets consumed *</label><input className={field} type="number" min="1" step="1" required value={form.sheetsConsumed} onChange={e=>setForm({...form,sheetsConsumed:e.target.value})}/></div>
-      <div className="md:col-span-2"><label className={label}>Facing material batch *</label><select className={field} required value={form.facingBatchId} onChange={e=>setForm({...form,facingBatchId:e.target.value})}><option value="">Select facing stock</option>{facing.map(b=><option key={b._id} value={b._id}>{b.materialType.replace('_',' + ')} · {b.lengthInches} × {b.widthInches} in · {b.remainingSheets} sheets · {kg(b.remainingWeightKg).toFixed(2)} kg · ₹{kg(b.ratePerKg)}/kg</option>)}</select></div>
+      <div className="md:col-span-2"><label className={label}>Facing material batch *</label><SearchableSelect
+  required
+  value={form.facingBatchId}
+  onChange={value => setForm({ ...form, facingBatchId: value })}
+  placeholder="Search Duplex / facing batch, size or batch number…"
+  selectPlaceholder="Select facing stock"
+  selectClassName={field}
+  options={facing.map(b => ({
+    value: b._id,
+    label: (b.batchNumber || b.materialType) + ' · ' + b.materialType.replace('_', ' + ') + ' · ' + b.lengthInches + ' × ' + b.widthInches + ' in · ' + b.remainingSheets + ' sheets · ' + kg(b.remainingWeightKg).toFixed(2) + ' kg',
+    searchText: [b.batchNumber, b.materialType, b.lengthInches, b.widthInches, b.remainingSheets, kg(b.remainingWeightKg), b.supplierName].join(' ')
+  }))}
+/></div>
       <div><label className={label}>Facing sheets consumed *</label><input className={field} type="number" min="1" step="1" required value={form.facingSheetsConsumed} onChange={e=>setForm({...form,facingSheetsConsumed:e.target.value})}/></div>
       <div><label className={label}>Output 3-ply sheets *</label><input className={field} type="number" min="1" step="1" required value={form.outputSheetCount} onChange={e=>setForm({...form,outputSheetCount:e.target.value})}/></div>
       <div><label className={label}>Output total weight (kg) *</label><input className={field} type="number" min="0.001" step="any" required value={form.outputWeightKg} onChange={e=>setForm({...form,outputWeightKg:e.target.value})}/></div>
