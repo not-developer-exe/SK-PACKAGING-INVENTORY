@@ -1,5 +1,6 @@
 const User = require('../models/User.model');
 const jwt = require('jsonwebtoken');
+const { normalizePermissions } = require('../config/permissions');
 
 const cookieOptions = () => ({
   httpOnly: true,
@@ -42,7 +43,7 @@ exports.login = async (req, res) => {
     const ownerEmail = String(process.env.ADMIN_EMAIL || 'official.additya.singh@gmail.com').trim().toLowerCase();
     const role = user.email.trim().toLowerCase() === ownerEmail ? 'admin' : 'accountant';
     return res.json({
-      user: { id: user._id, name: user.name, email: user.email, role }
+      user: { id: user._id, name: user.name, email: user.email, role, permissions: normalizePermissions(user.permissions) }
     });
   } catch (error) {
     console.error('[AUTH] Login failed:', error.message);
@@ -52,7 +53,7 @@ exports.login = async (req, res) => {
 
 exports.getMe = async (req, res) => {
   return res.json({
-    user: { id: req.user._id, name: req.user.name, email: req.user.email, role: req.user.role }
+    user: { id: req.user._id, name: req.user.name, email: req.user.email, role: req.user.role, permissions: normalizePermissions(req.user.permissions) }
   });
 };
 
