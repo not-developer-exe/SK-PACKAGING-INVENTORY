@@ -143,18 +143,18 @@ function Sidebar({ mobileOpen, onClose }) {
     <>
       {mobileOpen && <button type="button" aria-label="Close navigation" onClick={onClose} className="fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-[2px] lg:hidden" />}
       <aside className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(19rem,88vw)] shrink-0 flex-col border-r border-white/10 bg-[#101b2d] text-slate-300 shadow-2xl transition-[width,transform] duration-300 ease-out lg:static lg:z-auto lg:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} ${collapsed ? 'lg:w-[5.25rem]' : 'lg:w-72'}`}>
-        <div className={`flex h-[4.5rem] shrink-0 items-center border-b border-white/10 px-4 ${collapsed ? 'lg:justify-center' : 'justify-between'}`}>
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#d49a6a]/35 bg-[#c98652]/10 text-sm font-black tracking-tight text-[#e4b184] shadow-inner">SK</div>
+        <div className={`flex shrink-0 items-center border-b border-white/10 ${collapsed ? 'h-[4.5rem] justify-between px-4 lg:h-24 lg:flex-col lg:justify-center lg:gap-1 lg:px-2' : 'h-[4.5rem] justify-between px-4'}`}>
+          <div className={`flex min-w-0 items-center gap-3 ${collapsed ? 'lg:justify-center lg:gap-0' : ''}`}>
+            <div title="SK Packaging ERP" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#d49a6a]/35 bg-[#c98652]/10 text-sm font-black tracking-tight text-[#e4b184] shadow-inner">SK</div>
             <div className={`min-w-0 ${collapsed ? 'lg:hidden' : ''}`}>
               <div className="truncate text-[13px] font-bold tracking-[0.12em] text-white">SK PACKAGING</div>
               <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#d49a6a]">Operations ERP</div>
             </div>
           </div>
-          <button type="button" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="hidden rounded-lg p-2 text-slate-400 transition hover:bg-white/10 hover:text-white lg:inline-flex">
-            {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          <button type="button" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} className={`hidden rounded-lg text-slate-400 transition hover:bg-white/10 hover:text-white lg:inline-flex ${collapsed ? 'lg:h-7 lg:w-7 lg:items-center lg:justify-center lg:p-1' : 'p-2'}`}>
+            {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={17} />}
           </button>
-          <button type="button" onClick={onClose} aria-label="Close navigation" className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"><X size={18} /></button>
+          <button type="button" onClick={onClose} aria-label="Close navigation" title="Close navigation" className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"><X size={18} /></button>
         </div>
 
         <div className={`px-3 pt-4 ${collapsed ? 'lg:hidden' : ''}`}>
@@ -180,9 +180,10 @@ function Sidebar({ mobileOpen, onClose }) {
                     const active = item.external ? location.pathname.startsWith('/box-costing') : item.path === activePath;
                     const label = <><Icon size={18} strokeWidth={active ? 2.2 : 1.8} className={`shrink-0 ${active ? 'text-[#e0aa7b]' : 'text-slate-400 group-hover:text-slate-100'}`} /><span className={`min-w-0 flex-1 truncate ${collapsed ? 'lg:hidden' : ''}`}>{item.name}</span>{active && !collapsed && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#d49a6a]" />}</>;
                     const classes = `group relative flex min-h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors duration-150 ${collapsed ? 'lg:justify-center lg:px-0' : ''} ${active ? 'bg-white/[0.09] text-white shadow-[inset_2px_0_0_#d49a6a]' : 'text-slate-400 hover:bg-white/[0.055] hover:text-slate-100'}`;
+                    const tooltip = <span aria-hidden="true" className={`pointer-events-none absolute left-full top-1/2 z-[80] ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1.5 text-[11px] font-semibold text-white opacity-0 shadow-xl transition-opacity duration-150 ${collapsed ? 'lg:group-hover:block lg:group-hover:opacity-100 lg:group-focus-visible:block lg:group-focus-visible:opacity-100' : 'hidden'}`}>{item.name}</span>;
                     return item.external
-                      ? <a key={item.path} href={item.path} title={collapsed ? item.name : undefined} aria-current={active ? 'page' : undefined} className={classes}>{label}</a>
-                      : <Link key={item.path} to={item.path} title={collapsed ? item.name : undefined} aria-current={active ? 'page' : undefined} onClick={onClose} className={classes}>{label}</Link>;
+                      ? <a key={item.path} href={item.path} title={item.name} aria-label={item.name} aria-current={active ? 'page' : undefined} className={classes}>{label}{tooltip}</a>
+                      : <Link key={item.path} to={item.path} title={item.name} aria-label={item.name} aria-current={active ? 'page' : undefined} onClick={onClose} className={classes}>{label}{tooltip}</Link>;
                   })}
                 </div>}
               </div>
