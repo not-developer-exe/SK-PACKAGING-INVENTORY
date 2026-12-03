@@ -1,10 +1,11 @@
 const express=require('express');
 const router=express.Router();
 const {protect}=require('../middlewares/auth.middleware');
+const {requirePermission}=require('../middlewares/permission.middleware');
 const {listOrders,getProcessorReconciliation,issueToJobWorker,receiveFromJobWorker}=require('../controllers/jobWork.controller');
 router.use(protect);
-router.get('/reconciliation',getProcessorReconciliation);
-router.get('/',listOrders);
-router.post('/issue',issueToJobWorker);
-router.post('/return',receiveFromJobWorker);
+router.get('/reconciliation',requirePermission('jobWork.view'),getProcessorReconciliation);
+router.get('/',requirePermission('jobWork.view'),listOrders);
+router.post('/issue',requirePermission('jobWork.issue'),issueToJobWorker);
+router.post('/return',requirePermission('jobWork.receive'),receiveFromJobWorker);
 module.exports=router;
