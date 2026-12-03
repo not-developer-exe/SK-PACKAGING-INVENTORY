@@ -1,28 +1,32 @@
 @import "tailwindcss";
 
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #172033;
-  background: #f8fafc;
+  background: #f4f6f8;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  color-scheme: light;
 }
 
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
+* { box-sizing: border-box; }
+html { min-width: 320px; min-height: 100%; scroll-behavior: smooth; scrollbar-gutter: stable; }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: #f4f6f8; }
+button, input, select, textarea { font: inherit; }
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid #c98652; outline-offset: 2px; }
+::selection { background: rgba(201, 134, 82, .2); color: #172033; }
+.erp-scrollbar { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, .45) transparent; }
+.erp-scrollbar::-webkit-scrollbar { width: 7px; height: 7px; }
+.erp-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.erp-scrollbar::-webkit-scrollbar-thumb { border-radius: 999px; background: rgba(148, 163, 184, .42); }
+.erp-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, .65); }
+.erp-page-enter { animation: erp-page-enter .22s ease-out both; }
+@keyframes erp-page-enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
