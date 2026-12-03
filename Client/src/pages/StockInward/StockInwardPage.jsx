@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, RefreshCw, X, Package, Layers, ArrowDownToLine, FileText, Loader2 } from 'lucide-react';
+import { Plus, RefreshCw, X, Package, Layers, ArrowDownToLine, FileText, Loader2, Search } from 'lucide-react';
 import { inwardService } from '../../services/inwardService';
 import { pastingService } from '../../services/pastingService';
 import { partiesService } from '../../services/partiesService';
@@ -14,6 +14,7 @@ export default function StockInwardPage() {
   const [receipts, setReceipts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [duplexBatches, setDuplexBatches] = useState([]);
+  const [duplexSearch, setDuplexSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [mode, setMode] = useState('reel');
@@ -59,6 +60,18 @@ export default function StockInwardPage() {
     () => duplexBatches.reduce((sum, batch) => sum + Number(batch.remainingSheets || 0), 0),
     [duplexBatches]
   );
+
+  const filteredDuplexBatches = useMemo(() => {
+    const terms = duplexSearch.trim().toLowerCase().split(/\\s+/).filter(Boolean);
+    return duplexBatches.filter(batch => {
+      const searchable = [
+        batch.batchNumber, batch.lengthInches, batch.widthInches, batch.supplierName,
+        batch.status, batch.inwardDate, batch.remainingSheets, kg(batch.remainingWeightKg),
+        kg(batch.ratePerKg)
+      ].join(' ').toLowerCase();
+      return terms.every(term => searchable.includes(term));
+    });
+  }, [duplexBatches, duplexSearch]);
 
   const updateLine = (index, field, value) => {
     setLines(current => current.map((line, i) => i === index ? { ...line, [field]: value } : line));
@@ -197,12 +210,22 @@ export default function StockInwardPage() {
           <div><h2 className="font-semibold text-slate-900">Duplex stock</h2><p className="mt-1 text-xs text-slate-500">Received here; issued to sheet pasting from this stock balance.</p></div>
           <button type="button" onClick={() => load({ from, to, supplierId: supplierFilter })} className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"><RefreshCw size={14}/> Refresh</button>
         </div>
+        <div className="space-y-2 border-b border-slate-100 p-4">
+          <div className="relative">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input type="search" value={duplexSearch} onChange={event => setDuplexSearch(event.target.value)} placeholder="Search Duplex batch, size, supplier, sheets or kg…" className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" />
+          </div>
+          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+            <span>Showing <strong className="text-slate-700">{filteredDuplexBatches.length}</strong> of {duplexBatches.length} batches</span>
+            {duplexSearch && <button type="button" onClick={() => setDuplexSearch('')} className="font-semibold text-blue-700">Clear search</button>}
+          </div>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Batch</th><th className="px-5 py-3">Received</th><th className="px-5 py-3">Size (in)</th><th className="px-5 py-3 text-right">Sheets left</th><th className="px-5 py-3 text-right">Kg left</th><th className="px-5 py-3 text-right">Rate / kg</th><th className="px-5 py-3">Supplier</th><th className="px-5 py-3">Status</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {duplexBatches.map(batch => <tr key={batch._id} className="hover:bg-slate-50"><td className="px-5 py-3 font-semibold text-slate-800">{batch.batchNumber}</td><td className="px-5 py-3">{new Date(batch.inwardDate).toLocaleDateString('en-IN')}</td><td className="px-5 py-3">{batch.lengthInches} × {batch.widthInches}</td><td className="px-5 py-3 text-right tabular-nums">{Number(batch.remainingSheets).toLocaleString('en-IN')}</td><td className="px-5 py-3 text-right tabular-nums">{kg(batch.remainingWeightKg).toFixed(2)}</td><td className="px-5 py-3 text-right tabular-nums">₹{kg(batch.ratePerKg).toFixed(2)}</td><td className="px-5 py-3">{batch.supplierName || '—'}</td><td className="px-5 py-3"><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">{batch.status}</span></td></tr>)}
-              {!duplexBatches.length && <tr><td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-500">No Duplex stock received yet. Use New inward → Duplex to add a batch.</td></tr>}
+              {filteredDuplexBatches.map(batch => <tr key={batch._id} className="hover:bg-slate-50"><td className="px-5 py-3 font-semibold text-slate-800">{batch.batchNumber}</td><td className="px-5 py-3">{new Date(batch.inwardDate).toLocaleDateString('en-IN')}</td><td className="px-5 py-3">{batch.lengthInches} × {batch.widthInches}</td><td className="px-5 py-3 text-right tabular-nums">{Number(batch.remainingSheets).toLocaleString('en-IN')}</td><td className="px-5 py-3 text-right tabular-nums">{kg(batch.remainingWeightKg).toFixed(2)}</td><td className="px-5 py-3 text-right tabular-nums">₹{kg(batch.ratePerKg).toFixed(2)}</td><td className="px-5 py-3">{batch.supplierName || '—'}</td><td className="px-5 py-3"><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">{batch.status}</span></td></tr>)}
+              {!filteredDuplexBatches.length && <tr><td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-500">{duplexBatches.length ? 'No Duplex batches match this search.' : 'No Duplex stock received yet. Use New inward → Duplex to add a batch.'}</td></tr>}
             </tbody>
           </table>
         </div>
