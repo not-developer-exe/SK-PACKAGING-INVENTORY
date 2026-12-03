@@ -4,6 +4,7 @@ const CutSheetBatch = require("../models/CutSheetBatch.model");
 const FacingMaterialBatch = require("../models/FacingMaterialBatch.model");
 const FinishedBox = require("../models/FinishedBox.model");
 const RawMaterial = require("../models/RawMaterial.model");
+const TukdeUnit = require("../models/TukdeUnit.model");
 const OpeningStockSnapshot = require("../models/OpeningStockSnapshot.model");
 
 const companyFilter = (req) => req.companyKey === 'nsb-industrial-solutions'
@@ -119,7 +120,7 @@ exports.getPhysicalReels = async (req, res) => {
 exports.getStockRegisterOverview = async (req, res) => {
   try {
     const scope = companyFilter(req);
-    const [reels, corrugatedSheets, cutSheetBatches, facingMaterials, finishedGoods, rawMaterials, openingBaseline] = await Promise.all([
+    const [reels, corrugatedSheets, cutSheetBatches, facingMaterials, finishedGoods, rawMaterials, tukdeUnits, openingBaseline] = await Promise.all([
       ReelUnit.find({ ...scope, status: { $in: ['available', 'partial'] }, remainingWeightKg: { $gt: 0 } })
         .populate('supplierId', 'name')
         .populate('inwardReceiptId', 'receiptNumber invoiceReference receiptDate')
@@ -137,6 +138,7 @@ exports.getStockRegisterOverview = async (req, res) => {
         .populate('customerId', 'name')
         .sort({ manufacturedAt: -1, createdAt: -1 }).lean(),
       RawMaterial.find({ ...scope, isActive: true }).sort({ category: 1, name: 1 }).lean(),
+      TukdeUnit.find({ ...scope, status: { $in: ['available', 'partial', 'pending_specification'] }, remainingWeightKg: { $gt: 0 } }).sort({ tukdeType: 1, quality: 1, bf: 1, gsm: 1, widthInches: 1 }).lean(),
       OpeningStockSnapshot.find({ ...scope }).sort({ stockDate: 1, categoryLabel: 1 }).lean()
     ]);
 
@@ -148,6 +150,7 @@ exports.getStockRegisterOverview = async (req, res) => {
         facingMaterials,
         finishedGoods,
         rawMaterials,
+        tukdeUnits,
         openingBaseline
       },
       generatedAt: new Date().toISOString()
