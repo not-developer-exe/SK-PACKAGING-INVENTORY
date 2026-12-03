@@ -43,7 +43,7 @@ export default function TukdeStockPage() {
   useEffect(() => { load(); }, []);
 
   const filtered = useMemo(() => {
-    const terms = search.trim().toLowerCase().split(/\\s+/).filter(Boolean);
+    const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return items.filter(item => {
       const qualityName = item.quality === 'GY' ? 'golden yellow gy' : 'natural';
       const statusName = item.status === 'pending_specification' ? 'needs specification pending'
