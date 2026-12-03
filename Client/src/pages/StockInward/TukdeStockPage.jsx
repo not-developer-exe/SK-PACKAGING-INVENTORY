@@ -95,7 +95,7 @@ export default function TukdeStockPage() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Tukde & Offcut Stock</h1>
-          <p className="mt-1 text-sm text-slate-500">Separate register for specified Tukde and mixed pieces. Mixed pieces stay out of production selection until their dimensions are confirmed.</p>
+          <p className="mt-1 text-sm text-slate-500">Separate register for specified Tukde and mixed offcuts. Mixed pieces stay pending until their dimensions are confirmed.</p>
         </div>
         <button onClick={load} disabled={loading} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 disabled:opacity-60">
           <RefreshCw size={15} className="mr-2 inline" />Refresh
@@ -104,6 +104,7 @@ export default function TukdeStockPage() {
 
       {error && <p role="alert" className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {success && <p role="status" className="rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-sm text-emerald-700">{success}</p>}
+      <p className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm leading-6 text-amber-900">Tukde is tracked separately from full reels. Mixed pieces cannot be issued because their dimensions are unknown. This register does not yet post Tukde consumption to production or reel cutting; that workflow will be connected after the unit-level opening data is verified.</p>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Metric label="Tukde pieces" value={number(summary?.pieces)} detail="Unconsumed physical pieces" />
