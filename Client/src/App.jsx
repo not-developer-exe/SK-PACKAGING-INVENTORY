@@ -325,7 +325,8 @@ function useErpScrollReveal(scrollRootRef, routeKey) {
 function AppLayout() {
   const location = useLocation();
   const { user } = useAuth();
-  const [mobileOpen, setMobileOpen] = React.useState(false);\n  const mainRef = React.useRef(null);\n  useErpScrollReveal(mainRef, location.pathname);
+  const [mobileOpen, setMobileOpen] = React.useState(false);
+  const mainRef = React.useRef(null);\n  useErpScrollReveal(mainRef, location.pathname);
   const pageLabels = {
     '/': 'Dashboard', '/factory': 'Factory workspace', '/parties': 'Customers & Suppliers',
     '/sales': 'Sales invoices', '/b-sales': 'SK B sales', '/inventory/reels': 'Reel stock',
