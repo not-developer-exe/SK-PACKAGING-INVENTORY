@@ -62,7 +62,7 @@ export default function StockInwardPage() {
   );
 
   const filteredDuplexBatches = useMemo(() => {
-    const terms = duplexSearch.trim().toLowerCase().split(/\\s+/).filter(Boolean);
+    const terms = duplexSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return duplexBatches.filter(batch => {
       const searchable = [
         batch.batchNumber, batch.lengthInches, batch.widthInches, batch.supplierName,
