@@ -2,7 +2,7 @@ import React from 'react';
 import { Routes, Route, Link, useLocation, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Users, FileText, Package, ArrowDownToLine, Factory, ClipboardCheck, Calculator,
-  Scissors, Truck, LogOut, FilePlus2, BookOpen, Trash2, ShieldCheck, ChartNoAxesCombined, Receipt, Database, Wallet, Building2,
+  Scissors, LogOut, FilePlus2, BookOpen, ShieldCheck, ChartNoAxesCombined, Receipt, Database, Wallet, Building2,
   Menu, X, Search, PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronRight, Home
 } from 'lucide-react';
 
@@ -113,9 +113,6 @@ function Sidebar({ mobileOpen, onClose }) {
     ] }] : [])
   ];
 
-  const activeItem = navigation.flatMap((section) => section.items).find((item) =>
-    item.path === '/' ? location.pathname === '/' : location.pathname === item.path || location.pathname.startsWith(item.path + '/')
-  );
   const toggleGroup = (group) => setOpenGroups((current) => ({ ...current, [group]: !current[group] }));
   const handleLogout = async () => {
     if (signingOut) return;
