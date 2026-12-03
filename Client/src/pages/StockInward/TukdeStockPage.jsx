@@ -1,0 +1,205 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { RefreshCw, Search, Scale } from 'lucide-react';
+import axiosClient from '../../api/axiosClient';
+
+const emptyVerifyForm = { weightKg: '', widthInches: '', bf: '', gsm: '' };
+const number = value => Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 3 });
+const money = value => '₹' + Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+
+export default function TukdeStockPage() {
+  const [items, setItems] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [qualityFilter, setQualityFilter] = useState('all');
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [selected, setSelected] = useState(null);
+  const [verifyForm, setVerifyForm] = useState(emptyVerifyForm);
+  const [saving, setSaving] = useState(false);
+
+  const load = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const { data } = await axiosClient.get('/tukde-stock');
+      setItems(data.items || []);
+      setSummary(data.summary || null);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Unable to load Tukde stock.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter(item => {
+      const text = [item.tukdeCode, item.sourceGroup, item.widthInches, item.bf, item.gsm, item.quality, item.status].join(' ').toLowerCase();
+      return (!q || text.includes(q)) &&
+        (typeFilter === 'all' || item.tukdeType === typeFilter) &&
+        (qualityFilter === 'all' || item.quality === qualityFilter);
+    });
+  }, [items, search, typeFilter, qualityFilter]);
+
+  const openVerify = item => {
+    setSelected(item);
+    setVerifyForm({
+      weightKg: String(item.remainingWeightKg ?? ''),
+      widthInches: item.widthInches == null ? '' : String(item.widthInches),
+      bf: item.bf == null ? '' : String(item.bf),
+      gsm: item.gsm == null ? '' : String(item.gsm)
+    });
+    setError('');
+    setSuccess('');
+  };
+
+  const verify = async event => {
+    event.preventDefault();
+    if (!selected) return;
+    setSaving(true);
+    setError('');
+    setSuccess('');
+    try {
+      const payload = { weightKg: Number(verifyForm.weightKg) };
+      if (verifyForm.widthInches !== '') payload.widthInches = Number(verifyForm.widthInches);
+      if (verifyForm.bf !== '') payload.bf = Number(verifyForm.bf);
+      if (verifyForm.gsm !== '') payload.gsm = Number(verifyForm.gsm);
+      const { data } = await axiosClient.patch('/tukde-stock/' + selected._id + '/verify', payload);
+      setSuccess(data.message || 'Tukde item verified.');
+      setSelected(null);
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Unable to verify Tukde item.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const statusLabel = item => item.status === 'pending_specification' ? 'Needs specification'
+    : item.status === 'partial' ? 'Partially used'
+      : item.status === 'consumed' ? 'Consumed' : 'Available';
+
+  const statusClass = item => item.status === 'pending_specification' ? 'bg-amber-100 text-amber-800'
+    : item.status === 'consumed' ? 'bg-slate-100 text-slate-600'
+      : 'bg-emerald-100 text-emerald-800';
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Tukde & Offcut Stock</h1>
+          <p className="mt-1 text-sm text-slate-500">Separate register for specified Tukde and mixed pieces. Mixed pieces stay out of production selection until their dimensions are confirmed.</p>
+        </div>
+        <button onClick={load} disabled={loading} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 disabled:opacity-60">
+          <RefreshCw size={15} className="mr-2 inline" />Refresh
+        </button>
+      </header>
+
+      {error && <p role="alert" className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {success && <p role="status" className="rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-sm text-emerald-700">{success}</p>}
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Metric label="Tukde pieces" value={number(summary?.pieces)} detail="Unconsumed physical pieces" />
+        <Metric label="Weight on hand" value={number(summary?.weightKg) + ' kg'} detail="Includes mixed pieces pending specification" />
+        <Metric label="Estimated weights" value={number(summary?.estimatedPieces)} detail="Must be physically checked" />
+        <Metric label="Needs specification" value={number(summary?.pendingSpecificationPieces)} detail="Not eligible for production issue" />
+      </div>
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className="space-y-3 border-b border-slate-100 p-4">
+          <div className="relative">
+            <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search Tukde code, size, BF, GSM, source group..." className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <FilterButton active={typeFilter === 'all'} onClick={() => setTypeFilter('all')}>All types</FilterButton>
+            <FilterButton active={typeFilter === 'specified'} onClick={() => setTypeFilter('specified')}>Specified</FilterButton>
+            <FilterButton active={typeFilter === 'mixed'} onClick={() => setTypeFilter('mixed')}>Mixed</FilterButton>
+            <span className="mx-1 hidden border-l border-slate-200 sm:inline" />
+            <FilterButton active={qualityFilter === 'all'} onClick={() => setQualityFilter('all')}>All qualities</FilterButton>
+            <FilterButton active={qualityFilter === 'Natural'} onClick={() => setQualityFilter('Natural')}>Natural</FilterButton>
+            <FilterButton active={qualityFilter === 'GY'} onClick={() => setQualityFilter('GY')}>GY</FilterButton>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1150px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Tukde code</th>
+                <th className="px-4 py-3">Type / source group</th>
+                <th className="px-4 py-3">Specification</th>
+                <th className="px-4 py-3">Quality</th>
+                <th className="px-4 py-3 text-right">Weight kg</th>
+                <th className="px-4 py-3">Weight basis</th>
+                <th className="px-4 py-3 text-right">Rate / kg</th>
+                <th className="px-4 py-3 text-right">Value</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.map(item => (
+                <tr key={item._id} className="hover:bg-slate-50">
+                  <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-900">{item.tukdeCode}</td>
+                  <td className="px-4 py-3"><div className="font-medium capitalize">{item.tukdeType}</div><div className="text-xs text-slate-500">{item.sourceGroup}</div></td>
+                  <td className="px-4 py-3">{item.tukdeType === 'mixed' ? 'Mixed / unspecified' : item.widthInches + ' in · BF ' + item.bf + ' · ' + item.gsm + ' GSM'}</td>
+                  <td className="px-4 py-3">{item.quality === 'GY' ? 'Golden Yellow' : 'Natural'}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">{number(item.remainingWeightKg)}</td>
+                  <td className="px-4 py-3"><span className={'rounded-full px-2.5 py-1 text-xs font-medium ' + (item.weightSource === 'estimated' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800')}>{item.weightSource === 'estimated' ? 'Estimated' : 'Verified'}</span></td>
+                  <td className="px-4 py-3 text-right">{money(item.ratePerKg)}</td>
+                  <td className="px-4 py-3 text-right font-medium">{money(item.stockValue)}</td>
+                  <td className="px-4 py-3"><span className={'rounded-full px-2.5 py-1 text-xs font-medium ' + statusClass(item)}>{statusLabel(item)}</span></td>
+                  <td className="px-4 py-3"><button onClick={() => openVerify(item)} disabled={item.status === 'consumed' || item.status === 'partial'} className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40"><Scale size={13} className="mr-1 inline" />Verify</button></td>
+                </tr>
+              ))}
+              {!loading && !filtered.length && <tr><td colSpan={10} className="p-10 text-center text-slate-500">No Tukde opening stock has been posted yet. The register is ready for the workbook migration.</td></tr>}
+              {loading && <tr><td colSpan={10} className="p-10 text-center text-slate-500">Loading Tukde stock…</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {selected && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
+          <form onSubmit={verify} className="w-full max-w-xl space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">Verify {selected.tukdeCode}</h2>
+              <p className="mt-1 text-sm text-slate-500">Enter the physically measured weight. For mixed pieces, add all three specification fields only when they are known.</p>
+            </div>
+            <label className="block text-sm font-medium text-slate-700">Physical weight (kg)
+              <input required type="number" min="0.001" step="0.001" value={verifyForm.weightKg} onChange={e => setVerifyForm(v => ({ ...v, weightKg: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+            </label>
+            <div className="grid grid-cols-3 gap-3">
+              <label className="text-sm text-slate-700">Width (in)
+                <input type="number" min="0.01" step="0.01" value={verifyForm.widthInches} onChange={e => setVerifyForm(v => ({ ...v, widthInches: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+              </label>
+              <label className="text-sm text-slate-700">BF
+                <input type="number" min="1" step="1" value={verifyForm.bf} onChange={e => setVerifyForm(v => ({ ...v, bf: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+              </label>
+              <label className="text-sm text-slate-700">GSM
+                <input type="number" min="1" step="1" value={verifyForm.gsm} onChange={e => setVerifyForm(v => ({ ...v, gsm: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setSelected(null)} disabled={saving} className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-700">Cancel</button>
+              <button disabled={saving} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{saving ? 'Saving…' : 'Save verification'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Metric({ label, value, detail }) {
+  return <div className="rounded-2xl border border-slate-200 bg-white p-5"><p className="text-sm font-medium text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-slate-900">{value}</p><p className="mt-1 text-xs text-slate-500">{detail}</p></div>;
+}
+
+function FilterButton({ active, onClick, children }) {
+  return <button type="button" onClick={onClick} className={'rounded-full border px-3 py-1.5 text-xs font-medium ' + (active ? 'border-blue-700 bg-blue-700 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-blue-50')}>{children}</button>;
+}
