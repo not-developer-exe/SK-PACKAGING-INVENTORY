@@ -11,6 +11,7 @@ export default function TukdeStockPage() {
   const { user } = useAuth();
   const canVerify = user?.role === 'admin';
   const [items, setItems] = useState([]);
+  const [imports, setImports] = useState([]);
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -28,6 +29,7 @@ export default function TukdeStockPage() {
     try {
       const { data } = await axiosClient.get('/tukde-stock');
       setItems(data.items || []);
+      setImports(data.imports || []);
       setSummary(data.summary || null);
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Unable to load Tukde stock.');
@@ -168,7 +170,23 @@ export default function TukdeStockPage() {
         </div>
       </section>
 
-      {selected && (
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className="border-b border-slate-100 p-4">
+          <h2 className="font-semibold text-slate-900">Opening import history</h2>
+          <p className="mt-1 text-xs text-slate-500">Each opening import has a unique reference and a linked stock movement trail.</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Import reference</th><th className="px-4 py-3">Stock date</th><th className="px-4 py-3 text-right">Pieces</th><th className="px-4 py-3 text-right">Weight kg</th><th className="px-4 py-3 text-right">Opening value</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Posted by</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {imports.map(batch => <tr key={batch._id}><td className="px-4 py-3 font-semibold text-slate-900">{batch.importReference}</td><td className="px-4 py-3">{batch.stockDate ? new Date(batch.stockDate).toLocaleDateString('en-IN') : '—'}</td><td className="px-4 py-3 text-right tabular-nums">{number(batch.totalPieces)}</td><td className="px-4 py-3 text-right tabular-nums">{number(batch.totalWeightKg)}</td><td className="px-4 py-3 text-right font-medium">{money(batch.totalValue)}</td><td className="px-4 py-3 capitalize">{batch.status || 'posted'}</td><td className="px-4 py-3">{batch.createdBy?.name || '—'}</td></tr>)}
+              {!imports.length && <tr><td colSpan={7} className="px-4 py-8 text-center text-sm text-slate-500">No Tukde opening import has been posted yet.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+            {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
           <form onSubmit={verify} className="w-full max-w-xl space-y-4 rounded-2xl bg-white p-6 shadow-xl">
             <div>
