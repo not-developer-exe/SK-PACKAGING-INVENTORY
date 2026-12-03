@@ -28,21 +28,21 @@ const tukdeUnitSchema = new mongoose.Schema({
   verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
 }, { timestamps: true });
 
-tukdeUnitSchema.pre('validate', function validateTukdeSpecification(next) {
+tukdeUnitSchema.pre('validate', function validateTukdeSpecification() {
   if (this.tukdeType === 'specified') {
     if (![this.widthInches, this.bf, this.gsm].every(value => Number.isFinite(Number(value)) && Number(value) > 0)) {
-      return next(new Error('Specified Tukde must have width, BF and GSM.'));
+      throw new Error('Specified Tukde must have width, BF and GSM.');
     }
     if (this.status === 'pending_specification') {
-      return next(new Error('Specified Tukde cannot remain pending specification.'));
+      throw new Error('Specified Tukde cannot remain pending specification.');
     }
   }
   if (this.tukdeType === 'mixed') {
     if (this.status !== 'pending_specification') {
-      return next(new Error('Mixed Tukde without dimensions must remain pending specification.'));
+      throw new Error('Mixed Tukde without dimensions must remain pending specification.');
     }
     if (this.widthInches || this.bf || this.gsm) {
-      return next(new Error('Mixed Tukde cannot carry guessed dimensions.'));
+      throw new Error('Mixed Tukde cannot carry guessed dimensions.');
     }
   }
   const original = Number(this.originalWeightKg?.toString?.() ?? this.originalWeightKg);
@@ -50,9 +50,8 @@ tukdeUnitSchema.pre('validate', function validateTukdeSpecification(next) {
   const rate = Number(this.ratePerKg?.toString?.() ?? this.ratePerKg);
   if (!Number.isFinite(original) || original <= 0 || !Number.isFinite(remaining) || remaining < 0 || remaining > original ||
       !Number.isFinite(rate) || rate < 0) {
-    return next(new Error('Tukde weights and rate must be valid; remaining weight cannot exceed original weight.'));
+    throw new Error('Tukde weights and rate must be valid; remaining weight cannot exceed original weight.');
   }
-  return next();
 });
 
 tukdeUnitSchema.index({ companyKey: 1, status: 1, tukdeType: 1, quality: 1 });
