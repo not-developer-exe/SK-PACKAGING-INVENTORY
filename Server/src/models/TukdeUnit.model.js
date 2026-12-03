@@ -11,6 +11,7 @@ const tukdeUnitSchema = new mongoose.Schema({
   bf: { type: Number, min: 1, default: null },
   gsm: { type: Number, min: 1, default: null },
   sourceType: { type: String, enum: ['opening_balance', 'inward'], default: 'opening_balance' },
+  openingImportId: { type: mongoose.Schema.Types.ObjectId, ref: 'TukdeOpeningImport', default: null },
   sourceGroup: { type: String, trim: true, required: true },
   sourceWorkbook: { type: String, trim: true },
   sourceSheet: { type: String, trim: true },
