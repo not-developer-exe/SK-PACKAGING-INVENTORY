@@ -7,6 +7,7 @@ export default function ReelStockPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [quality, setQuality] = useState("All qualities");
+  const [stockFilter, setStockFilter] = useState("all");
 
   useEffect(() => {
     const fetchStock = async () => {
@@ -28,14 +29,25 @@ export default function ReelStockPage() {
   const lowStockCount = reels.filter((item) => Number(item.reels) <= 3).length;
 
   const filteredReels = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const terms = search.trim().toLowerCase().split(/\\s+/).filter(Boolean);
     return reels.filter((item) => {
       const matchesQuality = quality === "All qualities" || item.quality === quality;
-      const searchableText = [item.id, item.width, item.bf, item.gsm, item.quality].join(" ").toLowerCase();
-      const matchesSearch = !query || searchableText.includes(query);
-      return matchesQuality && matchesSearch;
+      const lowStock = Number(item.reels || 0) <= 3;
+      const estimated = item.weightSource === "estimated";
+      const searchableText = [
+        item.id, item.width, item.bf, item.gsm, item.quality,
+        item.quality === "GY" ? "golden yellow" : "natural",
+        lowStock ? "low stock" : "in stock",
+        estimated ? "estimated approximate" : "verified",
+        item.reels, item.weight
+      ].join(" ").toLowerCase();
+      const matchesSearch = terms.every(term => searchableText.includes(term));
+      const matchesStock = stockFilter === "all" ||
+        (stockFilter === "low" && lowStock) ||
+        (stockFilter === "estimated" && estimated);
+      return matchesQuality && matchesSearch && matchesStock;
     });
-  }, [reels, search, quality]);
+  }, [reels, search, quality, stockFilter]);
 
   const qualityFilters = [
     { label: "All", value: "All qualities" },
@@ -59,13 +71,27 @@ export default function ReelStockPage() {
           <div className="flex flex-col gap-3 sm:flex-row">
             <div className="relative flex-1">
               <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input type="text" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search width, BF, GSM, or quality..." className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" />
+              <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search any combination: 36 BF 18 GSM 140, GY, Natural, reel count…" className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" />
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {qualityFilters.map((option) => (
-              <button key={option.value} onClick={() => setQuality(option.value)} className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${quality === option.value ? "border-blue-700 bg-blue-700 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-blue-50"}`}>{option.label}</button>
+              <button type="button" key={option.value} onClick={() => setQuality(option.value)} className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${quality === option.value ? "border-blue-700 bg-blue-700 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-blue-50"}`}>{option.label}</button>
             ))}
+            <span className="mx-1 hidden h-5 border-l border-slate-200 sm:inline" />
+            {[
+              { label: "All stock", value: "all" },
+              { label: "Low stock (≤3)", value: "low" },
+              { label: "Estimated weight", value: "estimated" }
+            ].map(option => (
+              <button type="button" key={option.value} onClick={() => setStockFilter(option.value)} className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${stockFilter === option.value ? "border-slate-800 bg-slate-800 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>{option.label}</button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <span>Showing <strong className="text-slate-700">{filteredReels.length}</strong> of {reels.length} specifications</span>
+            {(search || quality !== "All qualities" || stockFilter !== "all") && (
+              <button type="button" onClick={() => { setSearch(""); setQuality("All qualities"); setStockFilter("all"); }} className="font-semibold text-blue-700 hover:text-blue-900">Clear filters</button>
+            )}
           </div>
         </div>
 
@@ -89,7 +115,7 @@ export default function ReelStockPage() {
                   <td className="px-5 py-4"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${item.reels <= 3 ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>{item.reels <= 3 ? "Low stock" : "In stock"}</span></td>
                 </tr>
               ))}
-              {filteredReels.length === 0 && (<tr><td colSpan={9} className="px-5 py-12 text-center text-slate-500">No physical reels found. Post opening stock or an Inward Receipt to add stock.</td></tr>)}
+              {filteredReels.length === 0 && (<tr><td colSpan={9} className="px-5 py-12 text-center text-slate-500">No reel specifications match this search. Try fewer terms or clear the filters.</td></tr>)}
             </tbody>
           </table>
         </div>
