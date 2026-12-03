@@ -24,43 +24,47 @@ const primaryActions = [
     description: 'Add incoming paper and materials',
     to: '/inventory/inward',
     icon: PackageCheck,
-    accent: 'copper'
+    accent: 'copper',
+    permission: 'inward.create'
   },
   {
     label: 'Record production',
     description: 'Open a factory production entry',
     to: '/operations/production',
     icon: Factory,
-    accent: 'blue'
+    accent: 'blue',
+    permission: 'production.record'
   },
   {
     label: 'Create delivery challan',
     description: 'Dispatch finished boxes',
     to: '/operations/dispatch',
     icon: ClipboardList,
-    accent: 'blue'
+    accent: 'blue',
+    permission: 'dispatch.create'
   },
   {
     label: 'Create GST invoice',
     description: 'Prepare a customer invoice',
     to: '/sales/new',
     icon: FilePlus2,
-    accent: 'copper'
+    accent: 'copper',
+    permission: 'sales.create'
   }
 ];
 
 const secondaryActions = [
-  { label: 'Reel stock', to: '/inventory/reels', icon: Layers3 },
-  { label: 'Customers & suppliers', to: '/parties', icon: Users },
-  { label: 'Expenses', to: '/expenses', icon: Receipt },
-  { label: 'Bank & cash', to: '/finance', icon: Wallet }
+  { label: 'Reel stock', to: '/inventory/reels', icon: Layers3, permission: 'stock.view' },
+  { label: 'Customers & suppliers', to: '/parties', icon: Users, permission: 'parties.view' },
+  { label: 'Expenses', to: '/expenses', icon: Receipt, permission: 'expenses.view' },
+  { label: 'Bank & cash', to: '/finance', icon: Wallet, permission: 'finance.view' }
 ];
 
 const factoryStages = [
-  { number: '01', label: 'Raw material', detail: 'Reels & paper stock', to: '/inventory/reels', icon: Layers3 },
-  { number: '02', label: 'Production', detail: 'Corrugation & conversion', to: '/operations/production', icon: Factory },
-  { number: '03', label: 'Finished goods', detail: 'Available box stock', to: '/operations/finished-goods', icon: Boxes },
-  { number: '04', label: 'Dispatch', detail: 'Customer deliveries', to: '/operations/dispatch', icon: ClipboardList }
+  { number: '01', label: 'Raw material', detail: 'Reels & paper stock', to: '/inventory/reels', icon: Layers3, permission: 'stock.view' },
+  { number: '02', label: 'Production', detail: 'Corrugation & conversion', to: '/operations/production', icon: Factory, permission: 'production.view' },
+  { number: '03', label: 'Finished goods', detail: 'Available box stock', to: '/operations/finished-goods', icon: Boxes, permission: 'conversion.view' },
+  { number: '04', label: 'Dispatch', detail: 'Customer deliveries', to: '/operations/dispatch', icon: ClipboardList, permission: 'dispatch.view' }
 ];
 
 function MetricCard({ label, value, unit, helper, icon: Icon, tone, to, action }) {
@@ -99,7 +103,8 @@ export default function Overview() {
   const displayName = (user?.name || user?.email || 'there').trim().split(/\s+/)[0];
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const today = new Date().toLocaleDateString('en-IN', {
+  const today = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -110,6 +115,8 @@ export default function Overview() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [clockNow, setClockNow] = useState(() => new Date());
+  const liveTime = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }).format(clockNow);
 
   const fetchStats = useCallback(async () => {
     setLoading(true);
@@ -131,6 +138,11 @@ export default function Overview() {
   }, []);
 
   useEffect(() => { fetchStats(); }, [fetchStats]);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setClockNow(new Date()), 1000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   if (loading && !stats) {
     return (
@@ -181,8 +193,10 @@ export default function Overview() {
               <CalendarDays size={15} className="text-[#e3b58e]" />
               {today}
             </div>
-            <div className="rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2.5 text-xs font-semibold text-[#e3b58e]">
-              {isAdmin ? 'Administrator' : 'Team workspace'}
+            <div className="inline-flex items-center gap-2 rounded-xl border border-[#d49a6a]/35 bg-[#c98652]/15 px-3 py-2.5 text-xs font-semibold text-[#f0c49f] tabular-nums">
+              <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#d49a6a] opacity-50" /><span className="relative inline-flex h-2 w-2 rounded-full bg-[#e3b58e]" /></span>
+              <span className="font-mono tracking-[0.08em]">{liveTime}</span>
+              <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-[#e3b58e]/65">IST</span>
             </div>
           </div>
         </div>
@@ -264,7 +278,7 @@ export default function Overview() {
             <span className="rounded-full bg-[#c98652]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#9b5e35]">Quick actions</span>
           </div>
           <div className="grid gap-2.5 p-4 sm:grid-cols-2 sm:p-5">
-            {primaryActions.map(({ label, description, to, icon: Icon, accent }) => (
+            {primaryActions.filter((item) => isAdmin || user?.permissions?.[item.permission] === true).map(({ label, description, to, icon: Icon, accent }) => (
               <Link
                 key={to}
                 to={to}
@@ -282,7 +296,7 @@ export default function Overview() {
             ))}
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-slate-100 px-5 py-3.5 sm:px-6">
-            {secondaryActions.map(({ label, to, icon: Icon }) => (
+            {secondaryActions.filter((item) => isAdmin || user?.permissions?.[item.permission] === true).map(({ label, to, icon: Icon }) => (
               <Link key={to} to={to} className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 transition hover:text-[#9b5e35]">
                 <Icon size={13} /> {label}
               </Link>
@@ -299,7 +313,7 @@ export default function Overview() {
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#172337] text-[#e3b58e]"><Factory size={17} /></div>
           </div>
           <div className="mt-5 space-y-1">
-            {factoryStages.map(({ number: step, label, detail, to, icon: Icon }, index) => (
+            {factoryStages.filter((item) => isAdmin || user?.permissions?.[item.permission] === true).map(({ number: step, label, detail, to, icon: Icon }, index) => (
               <Link key={step} to={to} className="group flex items-center gap-3 rounded-xl px-2.5 py-3 transition hover:bg-slate-50">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition group-hover:border-[#d49a6a]/35 group-hover:bg-[#c98652]/10 group-hover:text-[#9b5e35]">
                   <Icon size={17} />
@@ -319,6 +333,33 @@ export default function Overview() {
           </div>
         </section>
       </div>
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.025)]">
+        <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:px-6 sm:py-5">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#d49a6a]/30 bg-[#c98652]/10 text-base font-bold text-[#9b5e35]">
+              {(user?.name || user?.email || 'U').slice(0, 1).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Your profile</p>
+              <p className="mt-0.5 truncate text-sm font-bold text-[#142238]">{user?.name || 'Team member'}</p>
+              <p className="mt-0.5 truncate text-xs text-slate-500">{user?.email}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-[#d49a6a]/30 bg-[#c98652]/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#9b5e35]">
+              {isAdmin ? 'Owner · Full access' : 'Staff account'}
+            </span>
+            {isAdmin ? (
+              <Link to="/admin/users" className="inline-flex items-center gap-2 rounded-xl bg-[#172337] px-3.5 py-2.5 text-xs font-bold text-white transition hover:bg-[#263b56]">
+                <Users size={14} /> Manage team permissions <ArrowRight size={14} />
+              </Link>
+            ) : (
+              <span className="text-xs text-slate-500">Your operations access is managed by the owner.</span>
+            )}
+          </div>
+        </div>
+      </section>
 
       <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.025)]">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
