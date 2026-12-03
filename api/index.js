@@ -1,5 +1,4 @@
-const mongoose = require('mongoose');
-const { app } = require('../Server/src/server');
+const { app, mongoose } = require('../Server/src/server');
 const connectDB = require('../Server/src/config/db');
 
 let databaseConnection;
