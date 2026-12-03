@@ -24,7 +24,17 @@ exports.login = async (req, res) => {
 
   try {
     const user = await User.findOne({ email });
-    if (!user || !user.isActive || !(await user.comparePassword(password))) {
+    const passwordMatches = Boolean(user && user.isActive && await user.comparePassword(password));
+
+    if (!user || !user.isActive || !passwordMatches) {
+      // Never log the email or password. These booleans let production logs
+      // distinguish a wrong DB/user lookup from a genuine password mismatch.
+      console.warn('[AUTH] Login rejected', {
+        database: User.db.name,
+        accountFound: Boolean(user),
+        accountActive: Boolean(user?.isActive),
+        passwordMatches
+      });
       return res.status(401).json({ message: 'Invalid email or password' });
     }
 
