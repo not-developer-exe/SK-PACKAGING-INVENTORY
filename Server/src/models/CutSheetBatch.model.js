@@ -24,6 +24,10 @@ const cutSheetBatchSchema = new mongoose.Schema({
   }],
   notes: { type: String, trim: true, maxlength: 1000, default: '' },
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  reversalReference: { type: String, trim: true },
+  reversalReason: { type: String, trim: true, maxlength: 500 },
+  reversedAt: { type: Date },
+  reversedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   status: { type: String, enum: ['available', 'partially_used', 'consumed', 'reversed'], default: 'available' }
 }, { timestamps: true });
 
