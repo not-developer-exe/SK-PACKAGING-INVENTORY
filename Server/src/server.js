@@ -103,7 +103,8 @@ app.get('/api/health', (req, res) => {
   const databaseReady = mongoose.connection.readyState === 1;
   res.status(databaseReady ? 200 : 503).json({
     status: databaseReady ? 'ok' : 'degraded',
-    database: databaseReady ? 'connected' : 'disconnected'
+    database: databaseReady ? 'connected' : 'disconnected',
+    databaseName: databaseReady ? mongoose.connection.name : null
   });
 });
 
