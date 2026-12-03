@@ -3,6 +3,7 @@ import axiosClient from '../../api/axiosClient';
 import { inventoryService } from '../../services/inventoryService';
 import { productionService } from '../../services/productionService';
 import DateRangeFilter from '../../components/DateRangeFilter';
+import SearchableSelect from '../../components/SearchableSelect';
 import { Factory, Plus, Loader2, Save, Trash2 } from 'lucide-react';
 
 export default function ProductionPage() {
@@ -165,22 +166,28 @@ export default function ProductionPage() {
                   <p className="text-xs font-bold uppercase tracking-wide text-amber-900">{input.reelRole === 'plain_surface' ? 'Reel 1 · Plain surface' : 'Reel 2 · Flute'}</p>
                   <div className="flex gap-2 items-start">
                   <div className="flex-1">
-                    <select required value={input.reelId} onChange={e => {
-                        const newReels = [...inputReels];
-                        newReels[idx].reelId = e.target.value;
-                        const selectedReel = availableReels.find(reel => reel._id === e.target.value);
-                        if (selectedReel && !newReels[idx].requestedWidthInches) newReels[idx].requestedWidthInches = String(selectedReel.reelWidthInches);
-                        setInputReels(newReels);
-                      }}
-                      className="w-full rounded-lg border border-amber-200 px-3 py-2 text-sm outline-none focus:border-amber-400 bg-white"
-                    >
-                      <option value="">Select a physical reel...</option>
-                      {availableReels.map(reel => (
-                        <option key={reel._id} value={reel._id}>
-                          {reel.reelCode} - {reel.reelWidthInches}" | {reel.gsm} GSM ({reel.remainingWeightKg?.$numberDecimal || reel.remainingWeightKg}kg left)
-                        </option>
-                      ))}
-                    </select>
+                    <SearchableSelect
+  required
+  value={input.reelId}
+  onChange={value => {
+    const newReels = [...inputReels];
+    newReels[idx].reelId = value;
+    const selectedReel = availableReels.find(reel => reel._id === value);
+    if (selectedReel && !newReels[idx].requestedWidthInches) newReels[idx].requestedWidthInches = String(selectedReel.reelWidthInches);
+    setInputReels(newReels);
+  }}
+  placeholder="Search reel code, width, BF, GSM or quality…"
+  selectPlaceholder="Select a physical reel…"
+  selectClassName="w-full rounded-lg border border-amber-200 px-3 py-2 text-sm outline-none focus:border-amber-400 bg-white"
+  options={availableReels.map(reel => {
+    const remaining = reel.remainingWeightKg?.$numberDecimal || reel.remainingWeightKg || 0;
+    return {
+      value: reel._id,
+      label: reel.reelCode + ' · ' + reel.reelWidthInches + ' inch · BF ' + reel.bf + ' · ' + reel.gsm + ' GSM · ' + remaining + ' kg left',
+      searchText: [reel.reelCode, reel.reelWidthInches, reel.bf, reel.gsm, reel.quality, remaining, reel.weightSource].join(' ')
+    };
+  })}
+/>
                   </div>
                   <div className="w-24">
                     <label className="mb-1 block text-xs text-amber-800">Required width</label>
