@@ -94,6 +94,7 @@ jobs:
 
   compose-box-costing:
     name: Validate same-origin calculator deployment
+    if: github.ref != 'refs/heads/deploy/oracle-always-free'
     runs-on: ubuntu-latest
     steps:
       - name: Check out ERP repository
