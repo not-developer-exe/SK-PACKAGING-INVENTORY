@@ -1,6 +1,10 @@
 const mongoose = require('mongoose');
 const TukdeUnit = require('../models/TukdeUnit.model');
 const AuditLog = require('../models/AuditLog.model');
+const TukdeOpeningImport = require('../models/TukdeOpeningImport.model');
+const StockMovement = require('../models/StockMovement.model');
+const Sequence = require('../models/Sequence.model');
+const { isValidDateOnly } = require('../utils/dateFilters');
 
 const companyFilter = (req) => req.companyKey === 'nsb-industrial-solutions'
   ? { companyKey: 'nsb-industrial-solutions' }
@@ -45,6 +49,217 @@ exports.getTukdeStock = async (req, res) => {
   } catch (error) {
     console.error('[TUKDE STOCK] Fetch failed:', error.message);
     return res.status(500).json({ message: 'Unable to fetch Tukde stock.' });
+  }
+};
+
+exports.createOpeningTukdeStock = async (req, res) => {
+  if (req.user?.role !== 'admin') {
+    return res.status(403).json({ message: 'Only an admin can post Tukde opening stock.' });
+  }
+
+  const {
+    importReference,
+    stockDate,
+    reason,
+    sourceWorkbook = 'STOCK oct.(3).xlsx',
+    sourceSheet = 'reel stock',
+    items
+  } = req.body || {};
+
+  if (typeof importReference !== 'string' || importReference.trim().length < 5 || importReference.trim().length > 100 ||
+      !isValidDateOnly(stockDate) || typeof reason !== 'string' || reason.trim().length < 5 ||
+      !Array.isArray(items) || items.length < 1 || items.length > 500 ||
+      typeof sourceWorkbook !== 'string' || !sourceWorkbook.trim() ||
+      typeof sourceSheet !== 'string' || !sourceSheet.trim()) {
+    return res.status(400).json({ message: 'Provide an import reference, valid stock date, reason, source workbook/sheet and 1–500 Tukde items.' });
+  }
+
+  const normalizedItems = [];
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return res.status(400).json({ message: 'Every Tukde item must be a valid object.' });
+    }
+
+    const tukdeType = item.tukdeType;
+    const quality = item.quality;
+    const weightKg = Number(item.weightKg);
+    const ratePerKg = Number(item.ratePerKg);
+    const sourceGroup = typeof item.sourceGroup === 'string' ? item.sourceGroup.trim() : '';
+    const widthInches = item.widthInches === undefined || item.widthInches === null || item.widthInches === '' ? null : Number(item.widthInches);
+    const bf = item.bf === undefined || item.bf === null || item.bf === '' ? null : Number(item.bf);
+    const gsm = item.gsm === undefined || item.gsm === null || item.gsm === '' ? null : Number(item.gsm);
+    const sourceRow = item.sourceRow === undefined || item.sourceRow === null || item.sourceRow === '' ? null : Number(item.sourceRow);
+    const weightSource = item.weightSource === undefined ? 'estimated' : item.weightSource;
+    const notes = item.notes === undefined ? '' : item.notes;
+
+    if (!['specified', 'mixed'].includes(tukdeType) || !['Natural', 'GY'].includes(quality) ||
+        !Number.isFinite(weightKg) || weightKg <= 0 || !Number.isFinite(ratePerKg) || ratePerKg < 0 ||
+        !sourceGroup || sourceGroup.length > 120 || !['estimated', 'verified'].includes(weightSource) ||
+        typeof notes !== 'string' || notes.length > 500 ||
+        (sourceRow !== null && (!Number.isInteger(sourceRow) || sourceRow < 1))) {
+      return res.status(400).json({ message: 'Tukde item ' + (index + 1) + ' has an invalid type, quality, weight, rate, source group or source reference.' });
+    }
+
+    const hasAnySpecification = [widthInches, bf, gsm].some(value => value !== null);
+    const hasCompleteSpecification = [widthInches, bf, gsm].every(value => Number.isFinite(value) && value > 0);
+    if ((tukdeType === 'specified' && !hasCompleteSpecification) ||
+        (tukdeType === 'mixed' && hasAnySpecification)) {
+      return res.status(400).json({
+        message: tukdeType === 'specified'
+          ? 'Specified Tukde item ' + (index + 1) + ' requires positive width, BF and GSM.'
+          : 'Mixed Tukde item ' + (index + 1) + ' must not contain guessed dimensions.'
+      });
+    }
+
+    normalizedItems.push({
+      tukdeType,
+      quality,
+      widthInches: tukdeType === 'specified' ? widthInches : null,
+      bf: tukdeType === 'specified' ? bf : null,
+      gsm: tukdeType === 'specified' ? gsm : null,
+      weightKg,
+      ratePerKg,
+      sourceGroup,
+      sourceRow,
+      weightSource,
+      notes,
+      status: tukdeType === 'mixed' ? 'pending_specification' : 'available'
+    });
+  }
+
+  const totalPieces = normalizedItems.length;
+  const totalWeightKg = normalizedItems.reduce((sum, item) => sum + item.weightKg, 0);
+  const totalValue = Number(normalizedItems.reduce((sum, item) => sum + item.weightKg * item.ratePerKg, 0).toFixed(2));
+  const parsedStockDate = new Date(stockDate + 'T00:00:00+05:30');
+  const session = await mongoose.startSession();
+
+  try {
+    let result;
+    await session.withTransaction(async () => {
+      const existing = await TukdeOpeningImport.findOne({
+        importReference: importReference.trim(),
+        ...companyFilter(req)
+      }).session(session);
+      if (existing) {
+        const error = new Error('This Tukde opening import reference has already been posted. No duplicate stock was created.');
+        error.statusCode = 409;
+        throw error;
+      }
+
+      const existingCount = await TukdeUnit.countDocuments(companyFilter(req)).session(session);
+      const sequence = await Sequence.findOneAndUpdate(
+        { _id: 'tukde-unit' },
+        [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existingCount] }, existingCount] }, totalPieces] } } }],
+        { new: true, upsert: true, session, updatePipeline: true }
+      );
+      let codeCounter = sequence.value - totalPieces;
+
+      const [importRecord] = await TukdeOpeningImport.create([{
+        companyKey: req.companyKey || 'sk-packaging',
+        importReference: importReference.trim(),
+        stockDate: parsedStockDate,
+        reason: reason.trim(),
+        sourceWorkbook: sourceWorkbook.trim(),
+        sourceSheet: sourceSheet.trim(),
+        totalPieces,
+        totalWeightKg: mongoose.Types.Decimal128.fromString(totalWeightKg.toFixed(3)),
+        totalValue: mongoose.Types.Decimal128.fromString(totalValue.toFixed(2)),
+        itemIds: [],
+        createdBy: req.user._id
+      }], { session });
+
+      const documents = normalizedItems.map(item => {
+        codeCounter += 1;
+        return {
+          companyKey: req.companyKey || 'sk-packaging',
+          tukdeCode: 'TK-' + String(codeCounter).padStart(6, '0'),
+          tukdeType: item.tukdeType,
+          quality: item.quality,
+          widthInches: item.widthInches,
+          bf: item.bf,
+          gsm: item.gsm,
+          sourceType: 'opening_balance',
+          openingImportId: importRecord._id,
+          sourceGroup: item.sourceGroup,
+          sourceWorkbook: sourceWorkbook.trim(),
+          sourceSheet: sourceSheet.trim(),
+          sourceRow: item.sourceRow,
+          batchReference: importReference.trim(),
+          weightSource: item.weightSource,
+          originalWeightKg: mongoose.Types.Decimal128.fromString(item.weightKg.toFixed(3)),
+          remainingWeightKg: mongoose.Types.Decimal128.fromString(item.weightKg.toFixed(3)),
+          ratePerKg: mongoose.Types.Decimal128.fromString(item.ratePerKg.toFixed(4)),
+          status: item.status,
+          notes: item.notes,
+          recordedBy: req.user._id
+        };
+      });
+
+      const createdItems = await TukdeUnit.create(documents, { session, ordered: true });
+      importRecord.itemIds = createdItems.map(item => item._id);
+      await importRecord.save({ session });
+
+      const movements = createdItems.map((item, index) => {
+        const source = normalizedItems[index];
+        const specification = source.tukdeType === 'mixed'
+          ? source.sourceGroup + ' | ' + source.quality + ' | pending specification'
+          : source.widthInches + '" | BF ' + source.bf + ' | ' + source.gsm + ' GSM | ' + source.quality;
+        return {
+          companyKey: req.companyKey || 'sk-packaging',
+          movementDate: parsedStockDate,
+          movementType: 'adjustment',
+          referenceId: item._id,
+          referenceModel: 'TukdeUnit',
+          itemType: 'tukde',
+          specificationSummary: item.tukdeCode + ' | ' + specification,
+          quantityChange: 1,
+          weightChangeKg: mongoose.Types.Decimal128.fromString(source.weightKg.toFixed(3)),
+          notes: 'Tukde opening stock ' + importReference.trim() + ' · ' + source.sourceGroup,
+          performedBy: req.user._id
+        };
+      });
+      await StockMovement.create(movements, { session, ordered: true });
+
+      await AuditLog.create([{
+        companyKey: req.companyKey || 'sk-packaging',
+        action: 'tukde.opening_stock_imported',
+        entityType: 'TukdeOpeningImport',
+        entityId: importRecord._id,
+        entityLabel: importReference.trim(),
+        actorId: req.user._id,
+        actorName: req.user.name,
+        actorRole: req.user.role,
+        summary: 'Tukde opening stock posted: ' + totalPieces + ' pieces / ' + totalWeightKg.toFixed(3) + ' kg.',
+        metadata: {
+          stockDate,
+          sourceWorkbook: sourceWorkbook.trim(),
+          sourceSheet: sourceSheet.trim(),
+          totalPieces,
+          totalWeightKg,
+          totalValue,
+          specifiedPieces: normalizedItems.filter(item => item.tukdeType === 'specified').length,
+          mixedPendingSpecificationPieces: normalizedItems.filter(item => item.tukdeType === 'mixed').length,
+          estimatedWeightPieces: normalizedItems.filter(item => item.weightSource === 'estimated').length
+        }
+      }], { session });
+
+      result = importRecord;
+    });
+
+    return res.status(201).json({
+      message: 'Tukde opening stock posted, movement ledger updated and import audited.',
+      import: result,
+      totals: { totalPieces, totalWeightKg: Number(totalWeightKg.toFixed(3)), totalValue }
+    });
+  } catch (error) {
+    console.error('[TUKDE STOCK] Opening import failed:', error.message);
+    const statusCode = error.statusCode || (error.code === 11000 ? 409 : error.name === 'ValidationError' || error.name === 'CastError' ? 400 : 500);
+    return res.status(statusCode).json({
+      message: statusCode >= 500 ? 'Tukde opening stock import failed. No changes were committed.' : error.message
+    });
+  } finally {
+    await session.endSession();
   }
 };
 
