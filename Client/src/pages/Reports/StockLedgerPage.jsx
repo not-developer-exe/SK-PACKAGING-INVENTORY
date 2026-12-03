@@ -47,7 +47,7 @@ const groupBy = (rows, keyFor, labelFor) => {
 
 export default function StockLedgerPage() {
   const [tab, setTab] = useState('stock');
-  const [stock, setStock] = useState({ reels: [], corrugatedSheets: [], cutSheetBatches: [], facingMaterials: [], finishedGoods: [], rawMaterials: [] });
+  const [stock, setStock] = useState({ reels: [], corrugatedSheets: [], cutSheetBatches: [], facingMaterials: [], finishedGoods: [], rawMaterials: [], tukdeUnits: [] });
   const [stockLoading, setStockLoading] = useState(true);
   const [stockError, setStockError] = useState('');
   const [search, setSearch] = useState('');
@@ -103,6 +103,7 @@ export default function StockLedgerPage() {
     const facing = (stock.facingMaterials || []).filter(row => matches(row, [materialLabel(row.materialType), row.batchNumber, row.lengthInches, row.widthInches, row.supplierName]));
     const finished = (stock.finishedGoods || []).filter(row => matches(row, [row.batchNumber, row.itemName, row.customerId?.name, row.ply, row.dimensions?.length, row.dimensions?.width, row.dimensions?.height]));
     const raw = (stock.rawMaterials || []).filter(row => matches(row, [row.code, row.name, row.category, row.uom]));
+    const tukde = (stock.tukdeUnits || []).filter(row => matches(row, [row.tukdeCode, row.tukdeType, row.sourceGroup, row.widthInches, row.bf, row.gsm, row.quality, row.status]));
 
     const reelGroups = groupBy(reels, row => [row.reelWidthInches, row.bf, row.gsm, row.quality].join('|'),
       row => row.reelWidthInches + ' inch · BF ' + row.bf + ' · ' + row.gsm + ' GSM · ' + row.quality);
@@ -144,6 +145,14 @@ export default function StockLedgerPage() {
         : '';
     });
 
+    const tukdeGroups = groupBy(tukde,
+      row => row.tukdeType === 'mixed' ? 'mixed|' + (row.sourceGroup || 'unclassified') : [row.quality, row.widthInches, row.bf, row.gsm].join('|'),
+      row => row.tukdeType === 'mixed' ? 'Mixed / pending specification · ' + (row.sourceGroup || 'Unclassified') : row.quality + ' · ' + row.widthInches + ' inch · BF ' + row.bf + ' · ' + row.gsm + ' GSM');
+    tukdeGroups.forEach(group => {
+      group.quantity = group.rows.length;
+      group.weightKg = group.rows.reduce((sum, row) => sum + number(row.remainingWeightKg), 0);
+    });
+
     const rawGroups = groupBy(raw, row => row.category || 'other', row => String(row.category || 'Other').replaceAll('_', ' '));
     rawGroups.forEach(group => {
       group.quantity = group.rows.length;
@@ -156,6 +165,12 @@ export default function StockLedgerPage() {
         icon: Package, groups: reelGroups, totalQuantity: reels.length,
         totalWeight: reels.reduce((sum, row) => sum + number(row.remainingWeightKg), 0),
         quantityLabel: 'reels', weightLabel: 'remaining paper'
+      },
+      {
+        key: 'tukde', title: 'Tukde & offcuts', description: 'Specified pieces and mixed offcuts kept separate from full reels.',
+        icon: PackageOpen, groups: tukdeGroups, totalQuantity: tukde.length,
+        totalWeight: tukde.reduce((sum, row) => sum + number(row.remainingWeightKg), 0),
+        quantityLabel: 'pieces', weightLabel: 'remaining weight'
       },
       {
         key: 'corrugated', title: 'Intermediate corrugated sheets', description: 'Sheets currently available from corrugation and pasting.',
@@ -227,6 +242,13 @@ export default function StockLedgerPage() {
       <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs">
         <thead className="bg-slate-50 uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-2.5">Batch</th><th className="px-4 py-2.5">Material</th><th className="px-4 py-2.5">Received</th><th className="px-4 py-2.5 text-right">Sheets left</th><th className="px-4 py-2.5 text-right">Kg left</th><th className="px-4 py-2.5 text-right">Rate / kg</th><th className="px-4 py-2.5">Supplier</th></tr></thead>
         <tbody className="divide-y divide-slate-100">{group.rows.map(row => <tr key={row._id}><td className="px-4 py-3 font-semibold text-slate-800">{row.batchNumber}</td><td className="px-4 py-3">{materialLabel(row.materialType)}</td><td className="px-4 py-3">{shortDate(row.inwardDate)}</td><td className="px-4 py-3 text-right tabular-nums">{qty(row.remainingSheets)}</td><td className="px-4 py-3 text-right tabular-nums">{weight(row.remainingWeightKg)}</td><td className="px-4 py-3 text-right tabular-nums">₹{weight(row.ratePerKg)}</td><td className="px-4 py-3">{row.supplierName || '—'}</td></tr>)}</tbody>
+      </table></div>
+    );
+
+    if (sectionKey === 'tukde') return (
+      <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-xs">
+        <thead className="bg-slate-50 uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-2.5">Tukde code</th><th className="px-4 py-2.5">Source group</th><th className="px-4 py-2.5">Specification</th><th className="px-4 py-2.5">Quality</th><th className="px-4 py-2.5 text-right">Original kg</th><th className="px-4 py-2.5 text-right">Balance kg</th><th className="px-4 py-2.5 text-right">Rate / kg</th><th className="px-4 py-2.5">Weight basis</th><th className="px-4 py-2.5">Status</th></tr></thead>
+        <tbody className="divide-y divide-slate-100">{group.rows.map(row => <tr key={row._id}><td className="px-4 py-3 font-semibold text-slate-800">{row.tukdeCode}</td><td className="px-4 py-3">{row.sourceGroup || '—'}</td><td className="px-4 py-3">{row.tukdeType === 'mixed' ? 'Mixed / unspecified' : row.widthInches + ' inch · BF ' + row.bf + ' · ' + row.gsm + ' GSM'}</td><td className="px-4 py-3">{row.quality}</td><td className="px-4 py-3 text-right tabular-nums">{weight(row.originalWeightKg)}</td><td className="px-4 py-3 text-right font-semibold tabular-nums">{weight(row.remainingWeightKg)}</td><td className="px-4 py-3 text-right tabular-nums">₹{weight(row.ratePerKg)}</td><td className="px-4 py-3">{row.weightSource === 'estimated' ? 'Estimated' : 'Verified'}</td><td className="px-4 py-3 capitalize">{String(row.status || '').replaceAll('_', ' ')}</td></tr>)}</tbody>
       </table></div>
     );
 
