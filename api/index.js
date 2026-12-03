@@ -10,6 +10,31 @@ mongoose.connection.on('disconnected', () => {
   databaseConnection = null;
 });
 
+function restoreExpressPath(req) {
+  // Vercel's standalone Functions support a single dynamic path segment, not
+  // Next.js-style catch-all files. vercel.json rewrites /api/* to this exact
+  // /api function and carries the remaining URL in this private query key.
+  const requestUrl = new URL(req.url || '/api', 'http://vercel.internal');
+  const routePath = requestUrl.searchParams.get('__vercel_path');
+
+  if (routePath === null) return;
+
+  const segments = routePath.split('/').filter(Boolean);
+  if (segments.some((segment) => segment === '.' || segment === '..')) {
+    const error = new Error('Invalid API path');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const pathname = segments.length
+    ? '/api/' + segments.map((segment) => encodeURIComponent(segment)).join('/')
+    : '/api';
+
+  requestUrl.searchParams.delete('__vercel_path');
+  const query = requestUrl.searchParams.toString();
+  req.url = pathname + (query ? '?' + query : '');
+}
+
 async function ensureDatabase() {
   if (mongoose.connection.readyState === 1) return;
 
@@ -28,9 +53,10 @@ async function ensureDatabase() {
 }
 
 module.exports = async function handler(req, res) {
-  console.info('[VERCEL API] incoming request', { method: req.method, path: req.url });
-
   try {
+    restoreExpressPath(req);
+    console.info('[VERCEL API] incoming request', { method: req.method, path: req.url });
+
     if (!process.env.JWT_SECRET) {
       res.statusCode = 500;
       return res.json({ status: 'error', message: 'Server configuration is incomplete' });
@@ -45,11 +71,11 @@ module.exports = async function handler(req, res) {
       message: error.message,
       databaseState: mongoose.connection.readyState
     });
-    res.statusCode = 503;
+    res.statusCode = error.statusCode || 503;
     return res.json({
       status: 'error',
       message: process.env.NODE_ENV === 'production'
-        ? 'Service temporarily unavailable'
+        ? (error.statusCode ? error.message : 'Service temporarily unavailable')
         : error.message
     });
   }
