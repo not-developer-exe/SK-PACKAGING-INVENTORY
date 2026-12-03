@@ -282,10 +282,52 @@ function Sidebar({ mobileOpen, onClose }) {
   );
 }
 
+function useErpScrollReveal(scrollRootRef, routeKey) {
+  React.useEffect(() => {
+    const root = scrollRootRef.current;
+    if (!root || typeof IntersectionObserver === 'undefined') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('is-visible');
+        observer.unobserve(entry.target);
+      });
+    }, {
+      root,
+      threshold: 0.06,
+      rootMargin: '0px 0px -32px 0px'
+    });
+
+    const selector = 'section, h2, h3, table, [class*="rounded-2xl"][class*="border"], [class*="rounded-xl"][class*="border"]';
+    const registerTargets = () => {
+      root.querySelectorAll(selector).forEach((element, index) => {
+        if (element.classList.contains('erp-reveal-item')) return;
+        if (element.parentElement?.closest('.erp-reveal-item')) return;
+        element.classList.add('erp-reveal-item');
+        element.style.setProperty('--erp-reveal-delay', `${Math.min(index % 4, 3) * 45}ms`);
+        observer.observe(element);
+      });
+    };
+
+    registerTargets();
+    const mutations = new MutationObserver(registerTargets);
+    mutations.observe(root, { childList: true, subtree: true });
+
+    return () => {
+      mutations.disconnect();
+      observer.disconnect();
+    };
+  }, [scrollRootRef, routeKey]);
+}
+
 function AppLayout() {
   const location = useLocation();
   const { user } = useAuth();
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const mainRef = React.useRef(null);
+  useErpScrollReveal(mainRef, location.pathname);
   const pageLabels = {
     '/': 'Dashboard', '/factory': 'Factory workspace', '/parties': 'Customers & Suppliers',
     '/sales': 'Sales invoices', '/b-sales': 'SK B sales', '/inventory/reels': 'Reel stock',
@@ -303,6 +345,26 @@ function AppLayout() {
   };
   const pageTitle = pageLabels[location.pathname] || location.pathname.split('/').filter(Boolean).at(-1)?.replace(/-/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) || 'Dashboard';
   const sectionTitle = location.pathname.startsWith('/inventory') ? 'Stock' : location.pathname.startsWith('/operations') || location.pathname === '/factory' ? 'Factory' : location.pathname.startsWith('/reports') || location.pathname.startsWith('/admin') ? 'Reports & administration' : location.pathname.startsWith('/nsb') ? 'NSB Industrial Solutions' : 'Workspace';
+
+  React.useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const main = mainRef.current;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousMainOverflow = main?.style.overflow;
+    document.body.style.overflow = 'hidden';
+    if (main) main.style.overflow = 'hidden';
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      if (main) main.style.overflow = previousMainOverflow || '';
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileOpen]);
 
   React.useEffect(() => { setMobileOpen(false); }, [location.pathname]);
 
@@ -323,7 +385,7 @@ function AppLayout() {
             <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[#d49a6a]/30 bg-[#c98652]/10 text-xs font-bold text-[#9b5e35]">{(user?.name || user?.email || 'U').slice(0,1).toUpperCase()}</div>
           </div>
         </header>
-        <main className="erp-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
+        <main ref={mainRef} className="erp-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
           <div className="erp-page-enter mx-auto w-full max-w-[1680px]">
             <RouteErrorBoundary key={location.pathname} pathname={location.pathname}>
               <Outlet />
