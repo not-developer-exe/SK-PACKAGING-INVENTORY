@@ -16,6 +16,7 @@ import InvoiceDetailPage from './pages/Sales/InvoiceDetailPage';
 import ReelStockPage from './pages/ReelStock/ReelStockPage';
 import StockInwardPage from './pages/StockInward/StockInwardPage';
 import RawMaterialPage from './pages/StockInward/RawMaterialPage';
+import TukdeStockPage from './pages/StockInward/TukdeStockPage';
 import ProductionPage from './pages/Production/ProductionPage';
 import FactoryWorkPage from './pages/FactoryWorkPage';
 import ConversionPage from './pages/Conversion/ConversionPage';
@@ -75,6 +76,7 @@ function Sidebar() {
     ] },
     { group: 'Stock', items: [
       { name: 'Reel Stock', path: '/inventory/reels', icon: Package },
+      { name: 'Tukde & Offcuts', path: '/inventory/tukde', icon: Scissors },
       { name: 'Workbook Opening Baseline', path: '/inventory/opening-baseline', icon: BookOpen },
       { name: 'Raw Material Stock', path: '/inventory/raw-materials', icon: ArrowDownToLine },
       { name: 'Stock Register', path: '/inventory/ledger', icon: BookOpen },
@@ -183,6 +185,7 @@ export default function App() {
           <Route path="finance" element={<FinancePage />} />
           <Route path="settings/company" element={user?.role === 'admin' ? <CompanyProfilePage /> : <Navigate to="/" replace />} />
           <Route path="inventory/reels" element={<ReelStockPage />} />
+          <Route path="inventory/tukde" element={<TukdeStockPage />} />
           <Route path="inventory/opening-baseline" element={<OpeningStockSnapshotPage />} />
           <Route path="inventory/inward" element={<StockInwardPage />} />
           <Route path="inventory/raw-materials" element={<RawMaterialPage />} />
