@@ -90,7 +90,7 @@ export default function OpeningStockPage() {
         <p className="mt-1 text-sm text-slate-500">Opening balances are posted into their own stock registers. This form posts individual reels only; raw materials and Thak have dedicated opening-entry paths.</p>
       </header>
 
-      <section className="grid gap-3 md:grid-cols-3">
+      <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">Reel stock · This page</p>
           <h2 className="mt-1 font-semibold text-slate-900">Individual reel opening</h2>
@@ -110,7 +110,7 @@ export default function OpeningStockPage() {
         </Link>
       </section>
       <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-sm text-amber-900">
-        <strong>Not all workbook categories are live-postable yet.</strong> Paper, Duplex, corrugation rolls, ply/pasting sheets, printed materials and finished goods need their own validated opening-stock mapping before import. The preserved workbook baseline remains reference-only until those modules are ready.
+        <strong>Opening-stock migration is not complete.</strong> Tukde now has a dedicated register, but its workbook balance has not been imported. Paper, Duplex, corrugation rolls, ply/pasting sheets, printed materials and finished goods still need validated category-specific mapping before import. The preserved workbook baseline remains reference-only until then.
       </div>
 
       <form onSubmit={submit} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
