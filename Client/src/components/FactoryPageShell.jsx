@@ -30,7 +30,7 @@ export default function FactoryPageShell({ children }) {
           <button
             type="button"
             onClick={() => navigate(isFactoryHome ? '/' : '/factory')}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm transition hover:border-[#d49a6a]/50 hover:bg-[#c98652]/[0.06] hover:text-[#8b542f]"
           >
             <ArrowLeft size={14} />
             {isFactoryHome ? 'Back to Dashboard' : 'Back to Factory'}
@@ -47,8 +47,8 @@ export default function FactoryPageShell({ children }) {
                 to={path}
                 aria-current={active ? 'page' : undefined}
                 className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${active
-                  ? 'bg-blue-700 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}
+                  ? 'bg-[#172337] text-white shadow-sm ring-1 ring-[#d49a6a]/45'
+                  : 'text-slate-600 hover:bg-[#c98652]/[0.07] hover:text-[#8b542f]'}`}
               >
                 <Icon size={14} />
                 {label}
