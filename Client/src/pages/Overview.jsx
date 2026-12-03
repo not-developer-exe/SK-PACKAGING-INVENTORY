@@ -51,13 +51,13 @@ export default function Overview() {
 
   useEffect(() => { fetchStats(); }, [fetchStats]);
 
-  if (loading && !stats) return <div className="flex h-64 items-center justify-center gap-3 text-slate-500"><Loader2 className="animate-spin text-blue-600" size={28} /><span>Loading factory overview…</span></div>;
+  if (loading && !stats) return <div className="flex h-64 items-center justify-center gap-3 text-slate-500"><Loader2 className="animate-spin text-[#a7653c]" size={28} /><span>Loading factory overview…</span></div>;
 
   if (error && !stats) return (
     <section className="mx-auto mt-12 max-w-xl rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm">
       <h1 className="text-lg font-semibold text-slate-900">Dashboard unavailable</h1>
       <p className="mt-2 text-sm text-slate-600">{error}</p>
-      <button onClick={fetchStats} className="mt-5 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"><RefreshCw size={16} /> Retry</button>
+      <button onClick={fetchStats} className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#172337] px-4 py-2 text-sm font-medium text-white hover:bg-[#263b56]"><RefreshCw size={16} /> Retry</button>
     </section>
   );
 
@@ -69,7 +69,7 @@ export default function Overview() {
   ];
 
   const tones = {
-    blue: 'text-blue-600 bg-blue-50',
+    blue: 'text-[#a7653c] bg-[#c98652]/10',
     emerald: 'text-emerald-600 bg-emerald-50',
     purple: 'text-purple-600 bg-purple-50',
     amber: 'text-amber-600 bg-amber-50'
@@ -77,14 +77,14 @@ export default function Overview() {
 
   return (
     <div className="space-y-6">
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-r from-slate-900 via-slate-800 to-blue-900 p-6 text-white shadow-sm sm:p-8">
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-r from-[#101b2d] via-[#172337] to-[#243a53] p-6 text-white shadow-sm sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-sm font-medium text-blue-200">{greeting}, {displayName}</p>
+            <p className="text-sm font-medium text-[#e3b58e]">{greeting}, {displayName}</p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Welcome to SK Packaging</h1>
             <p className="mt-2 max-w-2xl text-sm text-slate-300">Your factory operations, inventory and business performance — all in one place.</p>
           </div>
-          <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-blue-100">{isAdmin ? 'Owner · Administrator' : 'Accountant · Lakhan'}</span>
+          <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#e3b58e]">{isAdmin ? 'Owner · Administrator' : 'Accountant · Lakhan'}</span>
         </div>
       </section>
 
@@ -102,10 +102,10 @@ export default function Overview() {
         <div><h2 className="text-lg font-semibold text-slate-900">Quick actions</h2><p className="text-sm text-slate-500">Jump straight into your daily work.</p></div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {quickActions.map(({ label, description, to, icon: Icon }) => (
-            <Link key={to} to={to} className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md">
-              <span className="rounded-lg bg-blue-50 p-2.5 text-blue-600"><Icon size={19} /></span>
+            <Link key={to} to={to} className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-[#d49a6a]/35 hover:shadow-md">
+              <span className="rounded-lg bg-[#c98652]/10 p-2.5 text-[#a7653c]"><Icon size={19} /></span>
               <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-slate-900">{label}</span><span className="mt-0.5 block text-xs text-slate-500">{description}</span></span>
-              <ArrowRight size={16} className="text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-600" />
+              <ArrowRight size={16} className="text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-[#a7653c]" />
             </Link>
           ))}
         </div>
@@ -117,7 +117,7 @@ export default function Overview() {
             <div className="flex items-center gap-3"><div className={`rounded-lg p-2 ${tones[tone]}`}><Icon size={20} /></div><h2 className="font-semibold text-slate-900">{title}</h2></div>
             <p className="mt-4 text-3xl font-bold text-slate-900">{value} {unit && <span className="text-base font-medium text-slate-500">{unit}</span>}</p>
             <p className="mt-1 text-sm text-slate-500">{detail}</p>
-            <Link to={to} className="mt-5 inline-flex items-center gap-1 text-sm font-medium text-blue-600 hover:text-blue-700">{label} <ArrowRight size={16} /></Link>
+            <Link to={to} className="mt-5 inline-flex items-center gap-1 text-sm font-medium text-[#a7653c] hover:text-[#7c482b]">{label} <ArrowRight size={16} /></Link>
           </article>
         ))}
       </div>
@@ -128,7 +128,7 @@ export default function Overview() {
           {stats?.recentActivity?.length ? stats.recentActivity.map((dispatch) => (
             <div key={dispatch._id || dispatch.challanNumber} className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 hover:bg-slate-50">
               <div><p className="font-medium text-slate-900">{dispatch.customerId?.name || 'Unknown Customer'}</p><p className="text-sm text-slate-500">Challan: {dispatch.challanNumber || '—'} | Vehicle: {dispatch.vehicleNumber || 'N/A'}</p></div>
-              <time className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">{dispatch.createdAt ? new Date(dispatch.createdAt).toLocaleDateString('en-IN') : 'Date unavailable'}</time>
+              <time className="rounded-full bg-[#c98652]/10 px-2.5 py-1 text-xs font-medium text-[#8b542f]">{dispatch.createdAt ? new Date(dispatch.createdAt).toLocaleDateString('en-IN') : 'Date unavailable'}</time>
             </div>
           )) : <p className="p-6 text-sm text-slate-500">No recent dispatches.</p>}
         </div>
