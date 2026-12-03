@@ -61,62 +61,91 @@ exports.verifyTukdeWeight = async (req, res) => {
     return res.status(400).json({ message: 'Enter a positive physically measured weight in kg.' });
   }
 
+  const specificationKeys = ['widthInches', 'bf', 'gsm'];
+  const suppliedSpecification = specificationKeys.map(key => req.body?.[key] !== undefined && req.body?.[key] !== '');
+  if (suppliedSpecification.some(Boolean) && !suppliedSpecification.every(Boolean)) {
+    return res.status(400).json({ message: 'To verify dimensions, provide width, BF and GSM together. Leave all three blank for mixed Tukde.' });
+  }
+
+  const session = await mongoose.startSession();
   try {
-    const item = await TukdeUnit.findOne({ _id: req.params.id, ...companyFilter(req) });
-    if (!item) return res.status(404).json({ message: 'Tukde item not found.' });
-    if (item.status !== 'available' && item.status !== 'pending_specification') {
-      return res.status(409).json({ message: 'Only unconsumed Tukde can be verified.' });
-    }
+    let result;
+    await session.withTransaction(async () => {
+      const item = await TukdeUnit.findOne({
+        _id: req.params.id,
+        ...companyFilter(req),
+        status: { $in: ['available', 'pending_specification'] }
+      }).session(session);
 
-    const width = req.body?.widthInches === undefined || req.body?.widthInches === '' ? item.widthInches : Number(req.body.widthInches);
-    const bf = req.body?.bf === undefined || req.body?.bf === '' ? item.bf : Number(req.body.bf);
-    const gsm = req.body?.gsm === undefined || req.body?.gsm === '' ? item.gsm : Number(req.body.gsm);
-    const hasCompleteSpec = [width, bf, gsm].every(value => Number.isFinite(Number(value)) && Number(value) > 0);
-
-    item.originalWeightKg = mongoose.Types.Decimal128.fromString(weightKg.toFixed(3));
-    item.remainingWeightKg = mongoose.Types.Decimal128.fromString(weightKg.toFixed(3));
-    item.weightSource = 'verified';
-    if (hasCompleteSpec) {
-      item.tukdeType = 'specified';
-      item.widthInches = width;
-      item.bf = bf;
-      item.gsm = gsm;
-      item.status = 'available';
-    } else {
-      item.tukdeType = 'mixed';
-      item.widthInches = null;
-      item.bf = null;
-      item.gsm = null;
-      item.status = 'pending_specification';
-    }
-    item.verifiedAt = new Date();
-    item.verifiedBy = req.user._id;
-    await item.save();
-
-    await AuditLog.create({
-      companyKey: req.companyKey || 'sk-packaging',
-      action: 'tukde.weight_verified',
-      entityType: 'TukdeUnit',
-      entityId: item._id,
-      entityLabel: item.tukdeCode,
-      actorId: req.user._id,
-      actorName: req.user.name,
-      actorRole: req.user.role,
-      summary: 'Tukde ' + item.tukdeCode + ' physically verified at ' + weightKg.toFixed(3) + ' kg.',
-      metadata: {
-        weightKg,
-        tukdeType: item.tukdeType,
-        quality: item.quality,
-        widthInches: item.widthInches,
-        bf: item.bf,
-        gsm: item.gsm,
-        status: item.status
+      if (!item) {
+        const error = new Error('Tukde item not found or no longer eligible for verification.');
+        error.statusCode = 409;
+        throw error;
       }
+
+      const hasSubmittedSpecification = suppliedSpecification.every(Boolean);
+      const width = hasSubmittedSpecification ? Number(req.body.widthInches) : item.widthInches;
+      const bf = hasSubmittedSpecification ? Number(req.body.bf) : item.bf;
+      const gsm = hasSubmittedSpecification ? Number(req.body.gsm) : item.gsm;
+      if (hasSubmittedSpecification && ![width, bf, gsm].every(value => Number.isFinite(value) && value > 0)) {
+        const error = new Error('Width, BF and GSM must all be positive numbers.');
+        error.statusCode = 400;
+        throw error;
+      }
+
+      const hasCompleteSpec = [width, bf, gsm].every(value => Number.isFinite(Number(value)) && Number(value) > 0);
+      item.originalWeightKg = mongoose.Types.Decimal128.fromString(weightKg.toFixed(3));
+      item.remainingWeightKg = mongoose.Types.Decimal128.fromString(weightKg.toFixed(3));
+      item.weightSource = 'verified';
+      if (hasCompleteSpec) {
+        item.tukdeType = 'specified';
+        item.widthInches = width;
+        item.bf = bf;
+        item.gsm = gsm;
+        item.status = 'available';
+      } else {
+        item.tukdeType = 'mixed';
+        item.widthInches = null;
+        item.bf = null;
+        item.gsm = null;
+        item.status = 'pending_specification';
+      }
+      item.verifiedAt = new Date();
+      item.verifiedBy = req.user._id;
+      await item.save({ session });
+
+      await AuditLog.create([{
+        companyKey: req.companyKey || 'sk-packaging',
+        action: 'tukde.weight_verified',
+        entityType: 'TukdeUnit',
+        entityId: item._id,
+        entityLabel: item.tukdeCode,
+        actorId: req.user._id,
+        actorName: req.user.name,
+        actorRole: req.user.role,
+        summary: 'Tukde ' + item.tukdeCode + ' physically verified at ' + weightKg.toFixed(3) + ' kg.',
+        metadata: {
+          weightKg,
+          tukdeType: item.tukdeType,
+          quality: item.quality,
+          widthInches: item.widthInches,
+          bf: item.bf,
+          gsm: item.gsm,
+          status: item.status
+        }
+      }], { session });
+
+      result = item.toObject();
     });
 
-    return res.json({ message: 'Tukde weight and available specification verified.', item });
+    return res.json({ message: 'Tukde weight and available specification verified.', item: result });
   } catch (error) {
     console.error('[TUKDE STOCK] Verification failed:', error.message);
-    return res.status(error.name === 'ValidationError' ? 400 : 500).json({ message: error.message || 'Unable to verify Tukde item.' });
+    const statusCode = error.statusCode || (error.name === 'ValidationError' || error.name === 'CastError' ? 400 : 500);
+    return res.status(statusCode).json({
+      message: statusCode >= 500 ? 'Unable to verify Tukde stock. No changes were committed.' : error.message
+    });
+  } finally {
+    await session.endSession();
   }
 };
