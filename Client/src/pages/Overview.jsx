@@ -128,9 +128,9 @@ export default function Overview() {
     try {
       const data = await dashboardService.getStats();
       setStats({
-        reels: data?.reels ?? {},
-        boxes: data?.boxes ?? {},
-        waste: data?.waste ?? {},
+        reels: data?.reels ?? null,
+        boxes: data?.boxes ?? null,
+        waste: data?.waste ?? null,
         recentActivity: Array.isArray(data?.recentActivity) ? data.recentActivity : []
       });
       setLastUpdated(new Date());
@@ -239,7 +239,7 @@ export default function Overview() {
           <span className="text-[11px] font-medium text-slate-400">SK Packaging · India</span>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <MetricCard
+          {stats?.reels && <MetricCard
             label="Available raw paper"
             value={number(stats?.reels?.weightKg, 1)}
             unit="kg"
@@ -248,8 +248,8 @@ export default function Overview() {
             tone="copper"
             to="/inventory/reels"
             action="Explore reel stock"
-          />
-          <MetricCard
+          />}
+          {stats?.boxes && <MetricCard
             label="Finished boxes"
             value={number(stats?.boxes?.count)}
             unit="boxes"
@@ -258,8 +258,8 @@ export default function Overview() {
             tone="blue"
             to="/operations/finished-goods"
             action="View finished goods"
-          />
-          <MetricCard
+          />}
+          {stats?.waste && <MetricCard
             label="Machine waste"
             value={number(stats?.waste?.thisMonthKg, 1)}
             unit="kg"
@@ -268,7 +268,7 @@ export default function Overview() {
             tone="green"
             to="/operations/waste"
             action="Review waste register"
-          />
+          />}
         </div>
       </section>
 
@@ -365,6 +365,7 @@ export default function Overview() {
         </div>
       </section>
 
+      {(isAdmin || user?.permissions?.['dispatch.view'] === true) && (
       <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.025)]">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
           <div>
@@ -413,6 +414,7 @@ export default function Overview() {
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }
