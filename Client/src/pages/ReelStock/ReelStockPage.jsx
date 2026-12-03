@@ -29,7 +29,7 @@ export default function ReelStockPage() {
   const lowStockCount = reels.filter((item) => Number(item.reels) <= 3).length;
 
   const filteredReels = useMemo(() => {
-    const terms = search.trim().toLowerCase().split(/\\s+/).filter(Boolean);
+    const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return reels.filter((item) => {
       const matchesQuality = quality === "All qualities" || item.quality === quality;
       const lowStock = Number(item.reels || 0) <= 3;
