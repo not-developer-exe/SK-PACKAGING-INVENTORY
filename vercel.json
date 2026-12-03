@@ -4,13 +4,12 @@
   "installCommand": "npm --prefix Server ci && npm --prefix Client ci",
   "outputDirectory": "Client/dist",
   "functions": {
-    "api/index.js": {
+    "api/[...path].js": {
       "maxDuration": 60
     }
   },
   "regions": ["bom1"],
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
