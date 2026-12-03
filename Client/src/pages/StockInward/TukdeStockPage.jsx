@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshCw, Search, Scale } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
+import { useAuth } from '../../context/AuthContext';
 
 const emptyVerifyForm = { weightKg: '', widthInches: '', bf: '', gsm: '' };
 const number = value => Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 3 });
 const money = value => '₹' + Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
 export default function TukdeStockPage() {
+  const { user } = useAuth();
+  const canVerify = user?.role === 'admin';
   const [items, setItems] = useState([]);
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -154,7 +157,7 @@ export default function TukdeStockPage() {
                   <td className="px-4 py-3 text-right">{money(item.ratePerKg)}</td>
                   <td className="px-4 py-3 text-right font-medium">{money(item.stockValue)}</td>
                   <td className="px-4 py-3"><span className={'rounded-full px-2.5 py-1 text-xs font-medium ' + statusClass(item)}>{statusLabel(item)}</span></td>
-                  <td className="px-4 py-3"><button onClick={() => openVerify(item)} disabled={item.status === 'consumed' || item.status === 'partial'} className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40"><Scale size={13} className="mr-1 inline" />Verify</button></td>
+                  <td className="px-4 py-3"><button onClick={() => openVerify(item)} disabled={!canVerify || item.status === 'consumed' || item.status === 'partial'} title={!canVerify ? 'Admin access required to verify stock.' : undefined} className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40"><Scale size={13} className="mr-1 inline" />{canVerify ? 'Verify' : 'Admin only'}</button></td>
                 </tr>
               ))}
               {!loading && !filtered.length && <tr><td colSpan={10} className="p-10 text-center text-slate-500">No Tukde opening stock has been posted yet. The register is ready for the workbook migration.</td></tr>}
