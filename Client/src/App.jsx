@@ -197,7 +197,6 @@ function AppLayout() {
   const location = useLocation();
   const { user } = useAuth();
   const [mobileOpen, setMobileOpen] = React.useState(false);
-  const [sidebarSignal, setSidebarSignal] = React.useState(0);
   const pageLabels = {
     '/': 'Dashboard', '/factory': 'Factory workspace', '/parties': 'Customers & Suppliers',
     '/sales': 'Sales invoices', '/b-sales': 'SK B sales', '/inventory/reels': 'Reel stock',
@@ -220,7 +219,7 @@ function AppLayout() {
 
   return (
     <div className="flex h-dvh min-h-0 overflow-hidden bg-[#f4f6f8] font-sans text-slate-800">
-      <Sidebar mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} key={sidebarSignal} />
+      <Sidebar mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-[4.25rem] shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/95 px-4 shadow-[0_1px_8px_rgba(15,23,42,0.035)] backdrop-blur-xl sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
