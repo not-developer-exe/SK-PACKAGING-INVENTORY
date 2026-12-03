@@ -1,10 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const { protect } = require('../middlewares/auth.middleware');
+const { requirePermission } = require('../middlewares/permission.middleware');
 const { receiveFacingMaterial, getFacingMaterial, recordPasting, getPastingRuns } = require('../controllers/pasting.controller');
 router.use(protect);
-router.get('/facing-material', getFacingMaterial);
-router.post('/facing-material', receiveFacingMaterial);
-router.get('/runs', getPastingRuns);
-router.post('/runs', recordPasting);
+router.get('/facing-material', requirePermission('pasting.view'), getFacingMaterial);
+router.post('/facing-material', requirePermission('pasting.receive'), receiveFacingMaterial);
+router.get('/runs', requirePermission('pasting.view'), getPastingRuns);
+router.post('/runs', requirePermission('pasting.record'), recordPasting);
 module.exports = router;
