@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { Routes, Route, Link, useLocation, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Users, FileText, Package, ArrowDownToLine, Factory, ClipboardCheck, Calculator,
@@ -76,6 +77,22 @@ function Sidebar({ mobileOpen, onClose }) {
   const [signingOut, setSigningOut] = React.useState(false);
   const [collapsed, setCollapsed] = React.useState(false);
   const [search, setSearch] = React.useState('');
+  const [hoverTooltip, setHoverTooltip] = React.useState(null);
+
+  const showTooltip = (event, label) => {
+    if (!collapsed) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    setHoverTooltip({
+      label,
+      left: Math.round(rect.right + 12),
+      top: Math.round(rect.top + rect.height / 2)
+    });
+  };
+  const hideTooltip = () => setHoverTooltip(null);
+
+  React.useEffect(() => {
+    hideTooltip();
+  }, [collapsed, location.pathname]);
   const [openGroups, setOpenGroups] = React.useState({
     Overview: true, 'Accounts & Sales': true, Stock: true,
     'Reports & Administration': true, Factory: true, 'NSB Industrial Solutions': true
@@ -145,13 +162,27 @@ function Sidebar({ mobileOpen, onClose }) {
       <aside className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(19rem,88vw)] shrink-0 flex-col border-r border-white/10 bg-[#101b2d] text-slate-300 shadow-2xl transition-[width,transform] duration-300 ease-out lg:static lg:z-auto lg:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} ${collapsed ? 'lg:w-[5.25rem]' : 'lg:w-72'}`}>
         <div className={`flex shrink-0 items-center border-b border-white/10 ${collapsed ? 'h-[4.5rem] justify-between px-4 lg:h-24 lg:flex-col lg:justify-center lg:gap-1 lg:px-2' : 'h-[4.5rem] justify-between px-4'}`}>
           <div className={`flex min-w-0 items-center gap-3 ${collapsed ? 'lg:justify-center lg:gap-0' : ''}`}>
-            <div title="SK Packaging ERP" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#d49a6a]/35 bg-[#c98652]/10 text-sm font-black tracking-tight text-[#e4b184] shadow-inner">SK</div>
+            <div
+              aria-label="SK Packaging ERP"
+              onMouseEnter={(event) => showTooltip(event, 'SK Packaging ERP')}
+              onMouseLeave={hideTooltip}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#d49a6a]/35 bg-[#c98652]/10 text-sm font-black tracking-tight text-[#e4b184] shadow-inner"
+            >SK</div>
             <div className={`min-w-0 ${collapsed ? 'lg:hidden' : ''}`}>
               <div className="truncate text-[13px] font-bold tracking-[0.12em] text-white">SK PACKAGING</div>
               <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#d49a6a]">Operations ERP</div>
             </div>
           </div>
-          <button type="button" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} className={`hidden rounded-lg text-slate-400 transition hover:bg-white/10 hover:text-white lg:inline-flex ${collapsed ? 'lg:h-7 lg:w-7 lg:items-center lg:justify-center lg:p-1' : 'p-2'}`}>
+          <button
+            type="button"
+            onClick={() => setCollapsed((value) => !value)}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            onMouseEnter={(event) => showTooltip(event, 'Expand sidebar')}
+            onMouseLeave={hideTooltip}
+            onFocus={(event) => showTooltip(event, 'Expand sidebar')}
+            onBlur={hideTooltip}
+            className={`group hidden rounded-lg text-slate-400 transition hover:bg-white/10 hover:text-white lg:inline-flex ${collapsed ? 'lg:h-7 lg:w-7 lg:items-center lg:justify-center lg:p-1' : 'p-2'}`}
+          >
             {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={17} />}
           </button>
           <button type="button" onClick={onClose} aria-label="Close navigation" title="Close navigation" className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"><X size={18} /></button>
@@ -180,10 +211,15 @@ function Sidebar({ mobileOpen, onClose }) {
                     const active = item.external ? location.pathname.startsWith('/box-costing') : item.path === activePath;
                     const label = <><Icon size={18} strokeWidth={active ? 2.2 : 1.8} className={`shrink-0 ${active ? 'text-[#e0aa7b]' : 'text-slate-400 group-hover:text-slate-100'}`} /><span className={`min-w-0 flex-1 truncate ${collapsed ? 'lg:hidden' : ''}`}>{item.name}</span>{active && !collapsed && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#d49a6a]" />}</>;
                     const classes = `group relative flex min-h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors duration-150 ${collapsed ? 'lg:justify-center lg:px-0' : ''} ${active ? 'bg-white/[0.09] text-white shadow-[inset_2px_0_0_#d49a6a]' : 'text-slate-400 hover:bg-white/[0.055] hover:text-slate-100'}`;
-                    const tooltip = <span aria-hidden="true" className={`pointer-events-none absolute left-full top-1/2 z-[80] ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1.5 text-[11px] font-semibold text-white opacity-0 shadow-xl transition-none ${collapsed ? 'lg:group-hover:block lg:group-hover:opacity-100 lg:group-focus-visible:block lg:group-focus-visible:opacity-100' : 'hidden'}`}>{item.name}</span>;
+                    const tooltipEvents = {
+                      onMouseEnter: (event) => showTooltip(event, item.name),
+                      onMouseLeave: hideTooltip,
+                      onFocus: (event) => showTooltip(event, item.name),
+                      onBlur: hideTooltip
+                    };
                     return item.external
-                      ? <a key={item.path} href={item.path} aria-label={item.name} aria-current={active ? 'page' : undefined} className={classes}>{label}{tooltip}</a>
-                      : <Link key={item.path} to={item.path} aria-label={item.name} aria-current={active ? 'page' : undefined} onClick={onClose} className={classes}>{label}{tooltip}</Link>;
+                      ? <a key={item.path} href={item.path} aria-label={item.name} aria-current={active ? 'page' : undefined} className={classes} {...tooltipEvents}>{label}</a>
+                      : <Link key={item.path} to={item.path} aria-label={item.name} aria-current={active ? 'page' : undefined} onClick={onClose} className={classes} {...tooltipEvents}>{label}</Link>;
                   })}
                 </div>}
               </div>
@@ -201,11 +237,34 @@ function Sidebar({ mobileOpen, onClose }) {
               <div className="mt-0.5 text-[10px] capitalize text-slate-500">{user?.role || 'User'} access</div>
             </div>
           </div>
-          <button onClick={handleLogout} disabled={signingOut} title={collapsed ? 'Sign out' : undefined} className={`flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-slate-400 transition hover:bg-rose-400/10 hover:text-rose-200 disabled:opacity-60 ${collapsed ? 'lg:justify-center lg:px-0' : ''}`}>
+          <button
+            onClick={handleLogout}
+            disabled={signingOut}
+            aria-label={signingOut ? 'Signing out' : 'Sign out'}
+            onMouseEnter={(event) => showTooltip(event, signingOut ? 'Signing out' : 'Sign out')}
+            onMouseLeave={hideTooltip}
+            onFocus={(event) => showTooltip(event, signingOut ? 'Signing out' : 'Sign out')}
+            onBlur={hideTooltip}
+            className={`flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-slate-400 transition hover:bg-rose-400/10 hover:text-rose-200 disabled:opacity-60 ${collapsed ? 'lg:justify-center lg:px-0' : ''}`}
+          >
             <LogOut size={17} /> <span className={collapsed ? 'lg:hidden' : ''}>{signingOut ? 'Signing out…' : 'Sign out'}</span>
           </button>
         </div>
       </aside>
+      {hoverTooltip && typeof document !== 'undefined' && createPortal(
+        <div
+          role="tooltip"
+          className="pointer-events-none fixed z-[9999] -translate-y-1/2"
+          style={{ left: hoverTooltip.left, top: hoverTooltip.top }}
+        >
+          <div className="relative flex items-center gap-2.5 rounded-xl border border-[#d49a6a]/35 bg-[#0b1424]/[0.97] px-3 py-2 text-[11px] font-semibold tracking-wide text-slate-50 shadow-[0_12px_32px_rgba(2,8,23,0.42)] ring-1 ring-white/[0.06] backdrop-blur-xl">
+            <span className="absolute -left-1 top-1/2 h-2 w-2 -translate-y-1/2 rotate-45 rounded-[2px] border-b border-l border-[#d49a6a]/35 bg-[#0b1424]" />
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#d49a6a] shadow-[0_0_9px_rgba(212,154,106,0.7)]" />
+            {hoverTooltip.label}
+          </div>
+        </div>,
+        document.body
+      )}
     </>
   );
 }
