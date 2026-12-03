@@ -55,8 +55,10 @@ const connectDB = async () => {
 
   // No other account may retain administrator privileges, even if it was
   // previously promoted manually before the owner-only policy was introduced.
+  // Only demote other administrator accounts. Do not rewrite unrelated user
+  // roles during deployment startup; employee roles are managed explicitly.
   await User.collection.updateMany(
-    { email: { $ne: adminEmail }, role: { $ne: 'accountant' } },
+    { email: { $ne: adminEmail }, role: 'admin' },
     { $set: { role: 'accountant' } }
   );
 
