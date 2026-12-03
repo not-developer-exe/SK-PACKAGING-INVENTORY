@@ -115,10 +115,10 @@ export default function StockReconciliationPage() {
         <div className="border-b p-5"><h2 className="font-semibold">Reconciliation history</h2></div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[700px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Reference</th><th className="px-4 py-3">Date</th><th className="px-4 py-3">Reason</th><th className="px-4 py-3 text-right">Reels</th><th className="px-4 py-3 text-right">Net variance</th><th className="px-4 py-3">By</th></tr></thead>
+            <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Reference</th><th className="px-4 py-3">Date</th><th className="px-4 py-3">Reason</th><th className="px-4 py-3 text-right">Reels</th><th className="px-4 py-3 text-right">Net variance</th><th className="px-4 py-3">By</th><th className="px-4 py-3">Status</th></tr></thead>
             <tbody className="divide-y">
-              {history.map((item) => <tr key={item._id}><td className="px-4 py-3 font-medium">{item.reconciliationNumber}</td><td className="px-4 py-3">{new Date(item.countedAt).toLocaleDateString('en-IN')}</td><td className="px-4 py-3">{item.reason}</td><td className="px-4 py-3 text-right">{item.lines?.length || 0}</td><td className="px-4 py-3 text-right">{Number(item.totalVarianceKg?.$numberDecimal || item.totalVarianceKg || 0).toFixed(3)} kg</td><td className="px-4 py-3">{item.createdBy?.name || '—'}</td></tr>)}
-              {!history.length && <tr><td colSpan="6" className="p-8 text-center text-slate-500">No reconciliation history yet.</td></tr>}
+              {history.map((item) => <tr key={item._id}><td className="px-4 py-3 font-medium">{item.reconciliationNumber}</td><td className="px-4 py-3">{new Date(item.countedAt).toLocaleDateString('en-IN')}</td><td className="px-4 py-3">{item.reason}</td><td className="px-4 py-3 text-right">{item.lines?.length || 0}</td><td className="px-4 py-3 text-right">{Number(item.totalVarianceKg?.$numberDecimal || item.totalVarianceKg || 0).toFixed(3)} kg</td><td className="px-4 py-3">{item.createdBy?.name || '—'}</td><td className="px-4 py-3"><span className={'inline-flex rounded-full px-2 py-1 text-xs font-medium ' + (item.status === 'reversed' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700')}>{item.status === 'reversed' ? 'Reversed' : 'Posted'}</span></td></tr>)}
+              {!history.length && <tr><td colSpan="7" className="p-8 text-center text-slate-500">No reconciliation history yet.</td></tr>}
             </tbody>
           </table>
         </div>
