@@ -5,6 +5,7 @@ const TukdeOpeningImport = require('../models/TukdeOpeningImport.model');
 const StockMovement = require('../models/StockMovement.model');
 const Sequence = require('../models/Sequence.model');
 const { isValidDateOnly } = require('../utils/dateFilters');
+const { normalizeTukdeOpeningItems } = require('../utils/tukdeOpeningItems');
 
 const companyFilter = (req) => req.companyKey === 'nsb-industrial-solutions'
   ? { companyKey: 'nsb-industrial-solutions' }
@@ -74,63 +75,20 @@ exports.createOpeningTukdeStock = async (req, res) => {
     return res.status(400).json({ message: 'Provide an import reference, valid stock date, reason, source workbook/sheet and 1–500 Tukde items.' });
   }
 
-  const normalizedItems = [];
-  for (let index = 0; index < items.length; index += 1) {
-    const item = items[index];
-    if (!item || typeof item !== 'object' || Array.isArray(item)) {
-      return res.status(400).json({ message: 'Every Tukde item must be a valid object.' });
-    }
-
-    const tukdeType = item.tukdeType;
-    const quality = item.quality;
-    const weightKg = Number(item.weightKg);
-    const ratePerKg = Number(item.ratePerKg);
-    const sourceGroup = typeof item.sourceGroup === 'string' ? item.sourceGroup.trim() : '';
-    const widthInches = item.widthInches === undefined || item.widthInches === null || item.widthInches === '' ? null : Number(item.widthInches);
-    const bf = item.bf === undefined || item.bf === null || item.bf === '' ? null : Number(item.bf);
-    const gsm = item.gsm === undefined || item.gsm === null || item.gsm === '' ? null : Number(item.gsm);
-    const sourceRow = item.sourceRow === undefined || item.sourceRow === null || item.sourceRow === '' ? null : Number(item.sourceRow);
-    const weightSource = item.weightSource === undefined ? 'estimated' : item.weightSource;
-    const notes = item.notes === undefined ? '' : item.notes;
-
-    if (!['specified', 'mixed'].includes(tukdeType) || !['Natural', 'GY'].includes(quality) ||
-        !Number.isFinite(weightKg) || weightKg <= 0 || !Number.isFinite(ratePerKg) || ratePerKg < 0 ||
-        !sourceGroup || sourceGroup.length > 120 || !['estimated', 'verified'].includes(weightSource) ||
-        typeof notes !== 'string' || notes.length > 500 ||
-        (sourceRow !== null && (!Number.isInteger(sourceRow) || sourceRow < 1))) {
-      return res.status(400).json({ message: 'Tukde item ' + (index + 1) + ' has an invalid type, quality, weight, rate, source group or source reference.' });
-    }
-
-    const hasAnySpecification = [widthInches, bf, gsm].some(value => value !== null);
-    const hasCompleteSpecification = [widthInches, bf, gsm].every(value => Number.isFinite(value) && value > 0);
-    if ((tukdeType === 'specified' && !hasCompleteSpecification) ||
-        (tukdeType === 'mixed' && hasAnySpecification)) {
-      return res.status(400).json({
-        message: tukdeType === 'specified'
-          ? 'Specified Tukde item ' + (index + 1) + ' requires positive width, BF and GSM.'
-          : 'Mixed Tukde item ' + (index + 1) + ' must not contain guessed dimensions.'
-      });
-    }
-
-    normalizedItems.push({
-      tukdeType,
-      quality,
-      widthInches: tukdeType === 'specified' ? widthInches : null,
-      bf: tukdeType === 'specified' ? bf : null,
-      gsm: tukdeType === 'specified' ? gsm : null,
-      weightKg,
-      ratePerKg,
-      sourceGroup,
-      sourceRow,
-      weightSource,
-      notes,
-      status: tukdeType === 'mixed' ? 'pending_specification' : 'available'
-    });
+  let normalizedItems;
+  let totalPieces;
+  let totalWeightKg;
+  let totalValue;
+  try {
+    const normalized = normalizeTukdeOpeningItems(items);
+    normalizedItems = normalized.items;
+    totalPieces = normalized.totalPieces;
+    totalWeightKg = normalized.totalWeightKg;
+    totalValue = normalized.totalValue;
+  } catch (error) {
+    return res.status(400).json({ message: error.message });
   }
 
-  const totalPieces = normalizedItems.length;
-  const totalWeightKg = normalizedItems.reduce((sum, item) => sum + item.weightKg, 0);
-  const totalValue = Number(normalizedItems.reduce((sum, item) => sum + item.weightKg * item.ratePerKg, 0).toFixed(2));
   const parsedStockDate = new Date(stockDate + 'T00:00:00+05:30');
   const session = await mongoose.startSession();
 
