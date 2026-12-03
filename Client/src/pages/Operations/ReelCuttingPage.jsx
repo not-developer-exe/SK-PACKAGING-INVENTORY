@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import axiosClient from '../../api/axiosClient';
+import SearchableSelect from '../../components/SearchableSelect';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 const blankLine = () => ({ reelId: '', weightConsumedKg: '' });
@@ -41,7 +42,24 @@ export default function ReelCuttingPage() {
       <div className="space-y-3">
         <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Source reels and issued weight</h3><button type="button" onClick={addLine} disabled={form.inputs.length>=10} className="rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-40">Add reel</button></div>
         {form.inputs.map((line,i)=><div key={i} className="grid gap-2 sm:grid-cols-[1fr_180px_auto]">
-          <select required className={inputClass} value={line.reelId} onChange={e=>updateLine(i,'reelId',e.target.value)}><option value="">Select reel</option>{data.reels.filter(r=>r._id===line.reelId || !form.inputs.some((x,j)=>j!==i&&x.reelId===r._id)).map(r=><option key={r._id} value={r._id}>{r.reelCode} · {r.reelWidthInches}" · BF {r.bf} · GSM {r.gsm} · {Number(r.remainingWeightKg?.$numberDecimal || r.remainingWeightKg || 0).toFixed(2)} kg available</option>)}</select>
+          <SearchableSelect
+  required
+  value={line.reelId}
+  onChange={value => updateLine(i, 'reelId', value)}
+  placeholder="Search reel code, width, BF, GSM or quality…"
+  selectPlaceholder="Select source reel"
+  selectClassName={inputClass}
+  options={data.reels
+    .filter(r => r._id === line.reelId || !form.inputs.some((x, j) => j !== i && x.reelId === r._id))
+    .map(r => {
+      const remaining = Number(r.remainingWeightKg?.$numberDecimal || r.remainingWeightKg || 0);
+      return {
+        value: r._id,
+        label: r.reelCode + ' · ' + r.reelWidthInches + ' inch · BF ' + r.bf + ' · GSM ' + r.gsm + ' · ' + remaining.toFixed(2) + ' kg left',
+        searchText: [r.reelCode, r.reelWidthInches, r.bf, r.gsm, r.quality, remaining].join(' ')
+      };
+    })}
+/>
           <input required className={inputClass} type="number" min="0.001" step="0.001" placeholder="Weight issued (kg)" value={line.weightConsumedKg} onChange={e=>updateLine(i,'weightConsumedKg',e.target.value)}/>
           <button type="button" onClick={()=>removeLine(i)} disabled={form.inputs.length===1} className="rounded-lg border px-3 text-xs text-red-600 disabled:opacity-30">Remove</button>
         </div>)}
