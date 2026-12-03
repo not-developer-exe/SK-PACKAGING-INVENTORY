@@ -158,8 +158,16 @@ function Sidebar({ mobileOpen, onClose }) {
 
   return (
     <>
-      {mobileOpen && <button type="button" aria-label="Close navigation" onClick={onClose} className="fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-[2px] lg:hidden" />}
-      <aside className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(19rem,88vw)] shrink-0 flex-col border-r border-white/10 bg-[#101b2d] text-slate-300 shadow-2xl transition-[width,transform] duration-300 ease-out lg:static lg:z-auto lg:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} ${collapsed ? 'lg:w-[5.25rem]' : 'lg:w-72'}`}>
+      <button
+        type="button"
+        aria-label="Close navigation"
+        aria-hidden={!mobileOpen}
+        tabIndex={mobileOpen ? 0 : -1}
+        disabled={!mobileOpen}
+        onClick={onClose}
+        className={`fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-[2px] transition-opacity duration-300 ease-out motion-reduce:transition-none lg:hidden ${mobileOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'}`}
+      />
+      <aside className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(19rem,88vw)] shrink-0 flex-col border-r border-white/10 bg-[#101b2d] text-slate-300 shadow-2xl transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:static lg:z-auto lg:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} ${collapsed ? 'lg:w-[5.25rem]' : 'lg:w-72'}`}>
         <div className={`flex shrink-0 items-center border-b border-white/10 ${collapsed ? 'h-[4.5rem] justify-between px-4 lg:h-24 lg:flex-col lg:justify-center lg:gap-1 lg:px-2' : 'h-[4.5rem] justify-between px-4'}`}>
           <div className={`flex min-w-0 items-center gap-3 ${collapsed ? 'lg:justify-center lg:gap-0' : ''}`}>
             <div
