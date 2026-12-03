@@ -1,26 +1,34 @@
 import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import {
   ArrowLeft, Factory, Layers, Scissors, Printer, PackageCheck, Truck,
   Recycle, ClipboardList, LayoutGrid
 } from 'lucide-react';
 
 const factoryTabs = [
-  { label: 'Overview', path: '/factory', icon: LayoutGrid },
-  { label: 'Corrugation', path: '/operations/production', icon: Factory },
-  { label: 'Reel → Sheet', path: '/operations/reel-cutting', icon: Scissors },
-  { label: 'Pasting', path: '/operations/pasting', icon: Layers },
-  { label: 'Outside Job Work', path: '/operations/job-work', icon: Printer },
-  { label: 'Box Making', path: '/operations/conversion', icon: Scissors },
-  { label: 'Finished Goods', path: '/operations/finished-goods', icon: PackageCheck },
-  { label: 'Dispatch', path: '/operations/dispatch', icon: Truck },
-  { label: 'Scrap / Thak', path: '/operations/waste', icon: Recycle },
-  { label: 'Plans & Reports', path: '/operations/production-intelligence', icon: ClipboardList }
+  { label: 'Overview', path: '/factory', icon: LayoutGrid, permission: ['production.view', 'reelCutting.view', 'pasting.view', 'jobWork.view', 'conversion.view', 'dispatch.view', 'waste.view'] },
+  { label: 'Corrugation', path: '/operations/production', icon: Factory, permission: 'production.view' },
+  { label: 'Reel → Sheet', path: '/operations/reel-cutting', icon: Scissors, permission: 'reelCutting.view' },
+  { label: 'Pasting', path: '/operations/pasting', icon: Layers, permission: 'pasting.view' },
+  { label: 'Outside Job Work', path: '/operations/job-work', icon: Printer, permission: 'jobWork.view' },
+  { label: 'Box Making', path: '/operations/conversion', icon: Scissors, permission: 'conversion.view' },
+  { label: 'Finished Goods', path: '/operations/finished-goods', icon: PackageCheck, permission: ['conversion.view', 'dispatch.view'] },
+  { label: 'Dispatch', path: '/operations/dispatch', icon: Truck, permission: 'dispatch.view' },
+  { label: 'Scrap / Thak', path: '/operations/waste', icon: Recycle, permission: 'waste.view' },
+  { label: 'Plans & Reports', path: '/operations/production-intelligence', icon: ClipboardList, permission: 'production.view' }
 ];
 
 export default function FactoryPageShell({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const visibleFactoryTabs = factoryTabs.filter((tab) => {
+    if (!tab.permission || user?.role === 'admin') return true;
+    return Array.isArray(tab.permission)
+      ? tab.permission.some((permission) => user?.permissions?.[permission] === true)
+      : user?.permissions?.[tab.permission] === true;
+  });
   const isFactoryHome = location.pathname === '/factory';
 
   return (
@@ -39,7 +47,7 @@ export default function FactoryPageShell({ children }) {
         </div>
 
         <nav aria-label="Factory workflow" className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
-          {factoryTabs.map(({ label, path, icon: Icon }) => {
+          {visibleFactoryTabs.map(({ label, path, icon: Icon }) => {
             const active = location.pathname === path || location.pathname.startsWith(path + '/');
             return (
               <Link
