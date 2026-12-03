@@ -108,6 +108,12 @@ export default function OpeningStockPage() {
           <p className="mt-1 text-xs leading-5 text-slate-600">Record the existing weighed Thak balance separately from normal scrap and new daily Thak entries.</p>
           <span className="mt-3 inline-flex text-xs font-semibold text-orange-700">Open Thak Register →</span>
         </Link>
+        <Link to="/inventory/tukde" className="rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-amber-300 hover:bg-slate-50">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Dedicated register</p>
+          <h2 className="mt-1 font-semibold text-slate-900">Tukde & offcuts</h2>
+          <p className="mt-1 text-xs leading-5 text-slate-600">Keep dimensioned Tukde separate from mixed offcuts. Mixed pieces remain blocked from production until their specifications are verified.</p>
+          <span className="mt-3 inline-flex text-xs font-semibold text-amber-700">Open Tukde Register →</span>
+        </Link>
       </section>
       <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-sm text-amber-900">
         <strong>Opening-stock migration is not complete.</strong> Tukde now has a dedicated register, but its workbook balance has not been imported. Paper, Duplex, corrugation rolls, ply/pasting sheets, printed materials and finished goods still need validated category-specific mapping before import. The preserved workbook baseline remains reference-only until then.
