@@ -58,7 +58,7 @@ test('rejects zero, negative and non-finite weights or invalid rates', () => {
   ]), /invalid type, quality, weight, rate/i);
 });
 
-test('rejects duplicate-like incomplete source data and oversized notes', () => {
+test('rejects blank source groups and oversized notes', () => {
   assert.throws(() => normalizeTukdeOpeningItems([
     { tukdeType: 'mixed', quality: 'Natural', weightKg: 50, ratePerKg: 34, sourceGroup: ' ' }
   ]), /invalid type, quality, weight, rate/i);
