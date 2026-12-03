@@ -2,7 +2,8 @@ import React from 'react';
 import { Routes, Route, Link, useLocation, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Users, FileText, Package, ArrowDownToLine, Factory, ClipboardCheck, Calculator,
-  Scissors, Truck, LogOut, FilePlus2, BookOpen, Trash2, ShieldCheck, ChartNoAxesCombined, Receipt, Database, Wallet, Building2
+  Scissors, Truck, LogOut, FilePlus2, BookOpen, Trash2, ShieldCheck, ChartNoAxesCombined, Receipt, Database, Wallet, Building2,
+  Menu, X, Search, PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronRight, Home
 } from 'lucide-react';
 
 import { useAuth } from './context/AuthContext';
@@ -54,11 +55,18 @@ function RequireAuth() {
   return user ? <Outlet /> : <Navigate to="/login" replace state={{ from: location }} />;
 }
 
-function Sidebar() {
+function Sidebar({ mobileOpen, onClose }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const [signingOut, setSigningOut] = React.useState(false);
+  const [collapsed, setCollapsed] = React.useState(false);
+  const [search, setSearch] = React.useState('');
+  const [openGroups, setOpenGroups] = React.useState({
+    Overview: true, 'Accounts & Sales': true, Stock: true,
+    'Reports & Administration': true, Factory: true, 'NSB Industrial Solutions': true
+  });
+
   const navigation = [
     { group: 'Overview', items: [{ name: 'Dashboard', path: '/', icon: LayoutDashboard }] },
     { group: 'Accounts & Sales', items: [
@@ -105,6 +113,10 @@ function Sidebar() {
     ] }] : [])
   ];
 
+  const activeItem = navigation.flatMap((section) => section.items).find((item) =>
+    item.path === '/' ? location.pathname === '/' : location.pathname === item.path || location.pathname.startsWith(item.path + '/')
+  );
+  const toggleGroup = (group) => setOpenGroups((current) => ({ ...current, [group]: !current[group] }));
   const handleLogout = async () => {
     if (signingOut) return;
     setSigningOut(true);
@@ -112,39 +124,125 @@ function Sidebar() {
   };
 
   return (
-    <aside className="flex h-dvh w-64 shrink-0 flex-col border-r border-slate-200 bg-slate-900 text-slate-300">
-      <div className="flex h-16 items-center border-b border-slate-800 px-6"><h1 className="text-lg font-bold tracking-wide text-white">SK PACKAGING</h1></div>
-      <nav className="flex-1 overflow-y-auto py-4">
-        {navigation.map((section) => <div key={section.group} className="mb-6">
-          <h2 className="mb-2 px-6 text-xs font-bold uppercase tracking-wider text-slate-500">{section.group}</h2>
-          <div className="space-y-1">{section.items.map((item) => {
-            const Icon = item.icon;
-            const active = item.external ? location.pathname.startsWith('/box-costing') : item.path === '/' ? location.pathname === '/' : location.pathname === item.path || location.pathname.startsWith(item.path + '/');
-            const linkClass = `flex items-center gap-3 px-6 py-2.5 text-sm font-medium transition-colors ${active ? 'border-r-4 border-white bg-blue-600 text-white' : 'hover:bg-slate-800 hover:text-white'}`;
-            return item.external
-              ? <a key={item.path} href={item.path} aria-current={active ? 'page' : undefined} className={linkClass}><Icon size={18} />{item.name}</a>
-              : <Link key={item.path} to={item.path} aria-current={active ? 'page' : undefined} className={linkClass}><Icon size={18} />{item.name}</Link>;
-          })}</div>
-        </div>)}
-      </nav>
-      <div className="border-t border-slate-800 p-4">
-        <div className="mb-3 truncate px-2 text-xs text-slate-400">{user?.name || user?.email} · {user?.role}</div>
-        <button onClick={handleLogout} disabled={signingOut} className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-sm font-medium text-slate-400 transition-colors hover:bg-slate-800 hover:text-red-300 disabled:opacity-60"><LogOut size={18} />{signingOut ? 'Signing out…' : 'Sign Out'}</button>
-      </div>
-    </aside>
+    <>
+      {mobileOpen && <button type="button" aria-label="Close navigation" onClick={onClose} className="fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-[2px] lg:hidden" />}
+      <aside className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(19rem,88vw)] shrink-0 flex-col border-r border-white/10 bg-[#101b2d] text-slate-300 shadow-2xl transition-[width,transform] duration-300 ease-out lg:static lg:z-auto lg:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} ${collapsed ? 'lg:w-[5.25rem]' : 'lg:w-72'}`}>
+        <div className={`flex h-[4.5rem] shrink-0 items-center border-b border-white/10 px-4 ${collapsed ? 'lg:justify-center' : 'justify-between'}`}>
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#d49a6a]/35 bg-[#c98652]/10 text-sm font-black tracking-tight text-[#e4b184] shadow-inner">SK</div>
+            <div className={`min-w-0 ${collapsed ? 'lg:hidden' : ''}`}>
+              <div className="truncate text-[13px] font-bold tracking-[0.12em] text-white">SK PACKAGING</div>
+              <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#d49a6a]">Operations ERP</div>
+            </div>
+          </div>
+          <button type="button" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="hidden rounded-lg p-2 text-slate-400 transition hover:bg-white/10 hover:text-white lg:inline-flex">
+            {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          </button>
+          <button type="button" onClick={onClose} aria-label="Close navigation" className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"><X size={18} /></button>
+        </div>
+
+        <div className={`px-3 pt-4 ${collapsed ? 'lg:hidden' : ''}`}>
+          <label className="relative block">
+            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a page…" aria-label="Search navigation" className="h-10 w-full rounded-xl border border-white/10 bg-white/[0.05] pl-9 pr-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-[#c98652]/70 focus:bg-white/[0.08] focus:ring-2 focus:ring-[#c98652]/15" />
+          </label>
+        </div>
+
+        <nav aria-label="Main navigation" className={`erp-scrollbar min-h-0 flex-1 overflow-y-auto px-2 py-4 ${collapsed ? 'lg:px-2' : ''}`}>
+          {navigation.map((section) => {
+            const filteredItems = section.items.filter((item) => !search.trim() || item.name.toLowerCase().includes(search.trim().toLowerCase()));
+            if (!filteredItems.length) return null;
+            const expanded = Boolean(openGroups[section.group]) || Boolean(search.trim());
+            return (
+              <div key={section.group} className="mb-3">
+                {!collapsed && <button type="button" onClick={() => toggleGroup(section.group)} aria-expanded={expanded} className="mb-1 flex w-full items-center justify-between rounded-md px-3 py-2 text-[10px] font-bold uppercase tracking-[0.17em] text-slate-500 transition hover:text-slate-300">
+                  {section.group}<ChevronDown size={13} className={`transition-transform ${expanded ? '' : '-rotate-90'}`} />
+                </button>}
+                {(expanded || collapsed) && <div className="space-y-0.5">
+                  {filteredItems.map((item) => {
+                    const Icon = item.icon;
+                    const active = item.external ? location.pathname.startsWith('/box-costing') : item.path === '/' ? location.pathname === '/' : location.pathname === item.path || location.pathname.startsWith(item.path + '/');
+                    const label = <><Icon size={18} strokeWidth={active ? 2.2 : 1.8} className={`shrink-0 ${active ? 'text-[#e0aa7b]' : 'text-slate-400 group-hover:text-slate-100'}`} /><span className={`min-w-0 flex-1 truncate ${collapsed ? 'lg:hidden' : ''}`}>{item.name}</span>{active && !collapsed && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#d49a6a]" />}</>;
+                    const classes = `group relative flex min-h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors duration-150 ${collapsed ? 'lg:justify-center lg:px-0' : ''} ${active ? 'bg-white/[0.09] text-white shadow-[inset_2px_0_0_#d49a6a]' : 'text-slate-400 hover:bg-white/[0.055] hover:text-slate-100'}`;
+                    return item.external
+                      ? <a key={item.path} href={item.path} title={collapsed ? item.name : undefined} aria-current={active ? 'page' : undefined} className={classes}>{label}</a>
+                      : <Link key={item.path} to={item.path} title={collapsed ? item.name : undefined} aria-current={active ? 'page' : undefined} onClick={onClose} className={classes}>{label}</Link>;
+                  })}
+                </div>}
+              </div>
+            );
+          })}
+          {search.trim() && !navigation.some((section) => section.items.some((item) => item.name.toLowerCase().includes(search.trim().toLowerCase()))) &&
+            <p className="px-3 py-8 text-center text-xs text-slate-500">No matching pages found.</p>}
+        </nav>
+
+        <div className="shrink-0 border-t border-white/10 p-3">
+          <div className={`mb-2 flex items-center gap-3 rounded-xl bg-white/[0.045] p-2.5 ${collapsed ? 'lg:justify-center lg:px-1' : ''}`}>
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#c98652]/15 text-xs font-bold text-[#e0aa7b]">{(user?.name || user?.email || 'U').slice(0,1).toUpperCase()}</div>
+            <div className={`min-w-0 flex-1 ${collapsed ? 'lg:hidden' : ''}`}>
+              <div className="truncate text-xs font-semibold text-slate-100">{user?.name || user?.email}</div>
+              <div className="mt-0.5 text-[10px] capitalize text-slate-500">{user?.role || 'User'} access</div>
+            </div>
+          </div>
+          <button onClick={handleLogout} disabled={signingOut} title={collapsed ? 'Sign out' : undefined} className={`flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-slate-400 transition hover:bg-rose-400/10 hover:text-rose-200 disabled:opacity-60 ${collapsed ? 'lg:justify-center lg:px-0' : ''}`}>
+            <LogOut size={17} /> <span className={collapsed ? 'lg:hidden' : ''}>{signingOut ? 'Signing out…' : 'Sign out'}</span>
+          </button>
+        </div>
+      </aside>
+    </>
   );
 }
 
 function AppLayout() {
   const location = useLocation();
+  const { user } = useAuth();
+  const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [sidebarSignal, setSidebarSignal] = React.useState(0);
+  const pageLabels = {
+    '/': 'Dashboard', '/factory': 'Factory workspace', '/parties': 'Customers & Suppliers',
+    '/sales': 'Sales invoices', '/b-sales': 'SK B sales', '/inventory/reels': 'Reel stock',
+    '/inventory/tukde': 'Tukde & offcuts', '/inventory/inward': 'Stock inward',
+    '/inventory/raw-materials': 'Raw material stock', '/inventory/ledger': 'Stock register',
+    '/operations/production': 'Corrugation', '/operations/pasting': 'Sheet pasting',
+    '/operations/conversion': 'Box making', '/operations/dispatch': 'Dispatch',
+    '/operations/finished-goods': 'Finished goods', '/operations/reel-cutting': 'Reel to sheet',
+    '/expenses': 'Expenses', '/finance': 'Bank & cash', '/reports/profit-loss': 'Profit & loss',
+    '/reports/financial-health': 'Party dues', '/reports/activity': 'Activity reports',
+    '/reports/inventory-valuation': 'Inventory valuation', '/reports/sales-reconciliation': 'Sales reconciliation',
+    '/admin/opening-stock': 'Opening stock', '/admin/users': 'User management',
+    '/admin/stock-reconciliation': 'Stock reconciliation', '/admin/data': 'Data console',
+    '/admin/products': 'Product details', '/settings/company': 'Firm details', '/nsb': 'NSB overview'
+  };
+  const pageTitle = pageLabels[location.pathname] || location.pathname.split('/').filter(Boolean).at(-1)?.replace(/-/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) || 'Dashboard';
+  const sectionTitle = location.pathname.startsWith('/inventory') ? 'Stock' : location.pathname.startsWith('/operations') || location.pathname === '/factory' ? 'Factory' : location.pathname.startsWith('/reports') || location.pathname.startsWith('/admin') ? 'Reports & administration' : location.pathname.startsWith('/nsb') ? 'NSB Industrial Solutions' : 'Workspace';
+
+  React.useEffect(() => { setMobileOpen(false); }, [location.pathname]);
+
   return (
-    <div className="flex h-dvh min-h-0 overflow-hidden bg-slate-50 font-sans">
-      <Sidebar />
-      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-8">
-        <RouteErrorBoundary key={location.pathname} pathname={location.pathname}>
-          <Outlet />
-        </RouteErrorBoundary>
-      </main>
+    <div className="flex h-dvh min-h-0 overflow-hidden bg-[#f4f6f8] font-sans text-slate-800">
+      <Sidebar mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} key={sidebarSignal} />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-[4.25rem] shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/95 px-4 shadow-[0_1px_8px_rgba(15,23,42,0.035)] backdrop-blur-xl sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <button type="button" onClick={() => setMobileOpen(true)} aria-label="Open navigation" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:border-[#c98652]/40 hover:bg-[#c98652]/5 hover:text-slate-900 lg:hidden"><Menu size={19} /></button>
+            <div className="min-w-0">
+              <div className="hidden items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400 sm:flex"><Home size={12} /> SK Packaging <ChevronRight size={12} /> {sectionTitle}</div>
+              <h1 className="truncate text-[15px] font-semibold tracking-tight text-slate-900 sm:mt-0.5 sm:text-base">{pageTitle}</h1>
+            </div>
+          </div>
+          <div className="ml-3 flex shrink-0 items-center gap-2 sm:gap-3">
+            <div className="hidden text-right sm:block"><div className="text-xs font-semibold text-slate-700">{user?.name || 'Team member'}</div><div className="mt-0.5 text-[10px] capitalize text-slate-400">{user?.role || 'user'} workspace</div></div>
+            <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[#d49a6a]/30 bg-[#c98652]/10 text-xs font-bold text-[#9b5e35]">{(user?.name || user?.email || 'U').slice(0,1).toUpperCase()}</div>
+          </div>
+        </header>
+        <main className="erp-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
+          <div className="erp-page-enter mx-auto w-full max-w-[1680px]">
+            <RouteErrorBoundary key={location.pathname} pathname={location.pathname}>
+              <Outlet />
+            </RouteErrorBoundary>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
