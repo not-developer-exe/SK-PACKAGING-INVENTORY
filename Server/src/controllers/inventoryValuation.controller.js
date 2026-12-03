@@ -4,6 +4,7 @@ const FacingMaterialBatch = require('../models/FacingMaterialBatch.model');
 const CorrugatedSheet = require('../models/CorrugatedSheet.model');
 const FinishedBox = require('../models/FinishedBox.model');
 const RawMaterial = require('../models/RawMaterial.model');
+const TukdeUnit = require('../models/TukdeUnit.model');
 const StockMovement = require('../models/StockMovement.model');
 const RawMaterialMovement = require('../models/RawMaterialMovement.model');
 const { buildDateRangeFilter } = require('../utils/dateFilters');
@@ -27,13 +28,14 @@ function valueLine(category, quantity, unit, rate, rateAvailable = true) {
 exports.getInventoryValuation = async (req, res) => {
   try {
     const scope = companyMatch(req);
-    const [reels, cutSheets, facing, corrugated, finished, rawMaterials] = await Promise.all([
+    const [reels, cutSheets, facing, corrugated, finished, rawMaterials, tukdeUnits] = await Promise.all([
       ReelUnit.find({ ...scope, status: { $in: ['available', 'partial'] } }).lean(),
       CutSheetBatch.find({ ...scope, status: { $in: ['available', 'partially_used'] } }).lean(),
       FacingMaterialBatch.find({ ...scope, status: { $in: ['available', 'partial'] } }).lean(),
       CorrugatedSheet.find({ ...scope, status: 'available' }).lean(),
       FinishedBox.find({ ...scope, status: 'available', quantityAvailable: { $gt: 0 } }).lean(),
-      RawMaterial.find({ ...scope, isActive: true }).lean()
+      RawMaterial.find({ ...scope, isActive: true }).lean(),
+      TukdeUnit.find({ ...scope, status: { $in: ['available', 'partial', 'pending_specification'] }, remainingWeightKg: { $gt: 0 } }).lean()
     ]);
 
     const lines = [];
@@ -88,6 +90,24 @@ exports.getInventoryValuation = async (req, res) => {
     }
     for (const material of rawMaterials) {
       lines.push(valueLine('Raw material · ' + material.name, material.currentQty, material.uom, material.averageRate, material.averageRate > 0));
+    }
+
+    const tukdeGroups = new Map();
+    for (const tukde of tukdeUnits) {
+      const label = tukde.tukdeType === 'mixed'
+        ? 'Mixed / pending specification · ' + (tukde.sourceGroup || 'Unclassified')
+        : [tukde.quality, tukde.widthInches + '"', 'BF ' + tukde.bf, tukde.gsm + ' GSM'].join(' / ');
+      const entry = tukdeGroups.get(label) || { qty: 0, value: 0, hasRate: true };
+      const kg = asNumber(tukde.remainingWeightKg);
+      const rate = asNumber(tukde.ratePerKg);
+      entry.qty += kg;
+      if (rate > 0) entry.value += kg * rate;
+      else entry.hasRate = false;
+      tukdeGroups.set(label, entry);
+    }
+    for (const [label, entry] of tukdeGroups) {
+      const rate = entry.qty > 0 && entry.hasRate ? entry.value / entry.qty : 0;
+      lines.push(valueLine('Tukde · ' + label, entry.qty, 'kg', rate, entry.hasRate));
     }
 
     const from = req.query.from;
