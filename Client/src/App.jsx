@@ -7,46 +7,60 @@ import {
 } from 'lucide-react';
 
 import { useAuth } from './context/AuthContext';
-import LoginPage from './pages/Auth/LoginPage';
-import Overview from './pages/Overview';
-import PartyMasterPage from './pages/Parties/PartyMasterPage';
-import SalesInvoicesPage from './pages/Sales/SalesInvoicesPage';
-import CreateInvoicePage from './pages/Sales/CreateInvoicePage';
-import ManualInvoicePage from './pages/Sales/ManualInvoicePage';
-import InvoiceDetailPage from './pages/Sales/InvoiceDetailPage';
-import ReelStockPage from './pages/ReelStock/ReelStockPage';
-import StockInwardPage from './pages/StockInward/StockInwardPage';
-import RawMaterialPage from './pages/StockInward/RawMaterialPage';
-import TukdeStockPage from './pages/StockInward/TukdeStockPage';
-import ProductionPage from './pages/Production/ProductionPage';
-import FactoryWorkPage from './pages/FactoryWorkPage';
-import ConversionPage from './pages/Conversion/ConversionPage';
-import SheetPastingPage from './pages/Production/SheetPastingPage';
-import DispatchPage from './pages/Operations/DispatchPage';
-import FinishedGoodsPage from './pages/Operations/FinishedGoodsPage';
-import JobWorkPage from './pages/Operations/JobWorkPage';
-import ReelCuttingPage from './pages/Operations/ReelCuttingPage';
-import StockLedgerPage from './pages/Reports/StockLedgerPage';
-import WasteRegisterPage from './pages/Reports/WasteRegisterPage';
-import OpeningStockPage from './pages/Reports/OpeningStockPage';
-import OpeningStockSnapshotPage from './pages/Reports/OpeningStockSnapshotPage';
-import UserManagementPage from './pages/Reports/UserManagementPage';
-import StockReconciliationPage from './pages/Reports/StockReconciliationPage';
-import ProfitLossPage from './pages/Reports/ProfitLossPage';
-import ExpensesPage from './pages/Reports/ExpensesPage';
-import PeriodActivityPage from './pages/Reports/PeriodActivityPage';
-import AdminRecordsPage from './pages/Reports/AdminRecordsPage';
-import ProductSpecificationPage from './pages/Products/ProductSpecificationPage';
-import ProductionIntelligencePage from './pages/Production/ProductionIntelligencePage';
-import FinancialHealthPage from './pages/Reports/FinancialHealthPage';
-import InventoryValuationPage from './pages/Reports/InventoryValuationPage';
-import SalesDispatchReconciliationPage from './pages/Reports/SalesDispatchReconciliationPage';
-import NSBOverviewPage from './pages/NSB/NSBOverviewPage';
-import FinancePage from './pages/Finance/FinancePage';
-import CompanyProfilePage from './pages/Settings/CompanyProfilePage';
+const LoginPage = React.lazy(() => import('./pages/Auth/LoginPage'));
+const Overview = React.lazy(() => import('./pages/Overview'));
+const PartyMasterPage = React.lazy(() => import('./pages/Parties/PartyMasterPage'));
+const SalesInvoicesPage = React.lazy(() => import('./pages/Sales/SalesInvoicesPage'));
+const CreateInvoicePage = React.lazy(() => import('./pages/Sales/CreateInvoicePage'));
+const ManualInvoicePage = React.lazy(() => import('./pages/Sales/ManualInvoicePage'));
+const InvoiceDetailPage = React.lazy(() => import('./pages/Sales/InvoiceDetailPage'));
+const ReelStockPage = React.lazy(() => import('./pages/ReelStock/ReelStockPage'));
+const StockInwardPage = React.lazy(() => import('./pages/StockInward/StockInwardPage'));
+const RawMaterialPage = React.lazy(() => import('./pages/StockInward/RawMaterialPage'));
+const TukdeStockPage = React.lazy(() => import('./pages/StockInward/TukdeStockPage'));
+const ProductionPage = React.lazy(() => import('./pages/Production/ProductionPage'));
+const FactoryWorkPage = React.lazy(() => import('./pages/FactoryWorkPage'));
+const ConversionPage = React.lazy(() => import('./pages/Conversion/ConversionPage'));
+const SheetPastingPage = React.lazy(() => import('./pages/Production/SheetPastingPage'));
+const DispatchPage = React.lazy(() => import('./pages/Operations/DispatchPage'));
+const FinishedGoodsPage = React.lazy(() => import('./pages/Operations/FinishedGoodsPage'));
+const JobWorkPage = React.lazy(() => import('./pages/Operations/JobWorkPage'));
+const ReelCuttingPage = React.lazy(() => import('./pages/Operations/ReelCuttingPage'));
+const StockLedgerPage = React.lazy(() => import('./pages/Reports/StockLedgerPage'));
+const WasteRegisterPage = React.lazy(() => import('./pages/Reports/WasteRegisterPage'));
+const OpeningStockPage = React.lazy(() => import('./pages/Reports/OpeningStockPage'));
+const OpeningStockSnapshotPage = React.lazy(() => import('./pages/Reports/OpeningStockSnapshotPage'));
+const UserManagementPage = React.lazy(() => import('./pages/Reports/UserManagementPage'));
+const StockReconciliationPage = React.lazy(() => import('./pages/Reports/StockReconciliationPage'));
+const ProfitLossPage = React.lazy(() => import('./pages/Reports/ProfitLossPage'));
+const ExpensesPage = React.lazy(() => import('./pages/Reports/ExpensesPage'));
+const PeriodActivityPage = React.lazy(() => import('./pages/Reports/PeriodActivityPage'));
+const AdminRecordsPage = React.lazy(() => import('./pages/Reports/AdminRecordsPage'));
+const ProductSpecificationPage = React.lazy(() => import('./pages/Products/ProductSpecificationPage'));
+const ProductionIntelligencePage = React.lazy(() => import('./pages/Production/ProductionIntelligencePage'));
+const FinancialHealthPage = React.lazy(() => import('./pages/Reports/FinancialHealthPage'));
+const InventoryValuationPage = React.lazy(() => import('./pages/Reports/InventoryValuationPage'));
+const SalesDispatchReconciliationPage = React.lazy(() => import('./pages/Reports/SalesDispatchReconciliationPage'));
+const NSBOverviewPage = React.lazy(() => import('./pages/NSB/NSBOverviewPage'));
+const FinancePage = React.lazy(() => import('./pages/Finance/FinancePage'));
+const CompanyProfilePage = React.lazy(() => import('./pages/Settings/CompanyProfilePage'));
 import RouteErrorBoundary from './components/RouteErrorBoundary';
 import FactoryPageShell from './components/FactoryPageShell';
 import { DialogProvider } from './context/DialogContext';
+
+function RouteLoading() {
+  return (
+    <div className="mx-auto flex min-h-[55vh] w-full max-w-6xl flex-col gap-5 py-2" role="status" aria-live="polite">
+      <span className="sr-only">Loading page…</span>
+      <div className="h-7 w-52 animate-pulse rounded-lg bg-slate-200" />
+      <div className="h-4 w-80 max-w-full animate-pulse rounded bg-slate-100" />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, index) => <div key={index} className="h-28 animate-pulse rounded-2xl border border-slate-200 bg-white" />)}
+      </div>
+      <div className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+    </div>
+  );
+}
 
 function RequireAuth() {
   const { user, loading } = useAuth();
@@ -113,6 +127,11 @@ function Sidebar({ mobileOpen, onClose }) {
     ] }] : [])
   ];
 
+  const activePath = navigation.flatMap((section) => section.items)
+    .filter((item) => item.path === '/'
+      ? location.pathname === '/'
+      : location.pathname === item.path || location.pathname.startsWith(item.path + '/'))
+    .sort((first, second) => second.path.length - first.path.length)[0]?.path;
   const toggleGroup = (group) => setOpenGroups((current) => ({ ...current, [group]: !current[group] }));
   const handleLogout = async () => {
     if (signingOut) return;
@@ -158,7 +177,7 @@ function Sidebar({ mobileOpen, onClose }) {
                 {(expanded || collapsed) && <div className="space-y-0.5">
                   {filteredItems.map((item) => {
                     const Icon = item.icon;
-                    const active = item.external ? location.pathname.startsWith('/box-costing') : item.path === '/' ? location.pathname === '/' : location.pathname === item.path || location.pathname.startsWith(item.path + '/');
+                    const active = item.external ? location.pathname.startsWith('/box-costing') : item.path === activePath;
                     const label = <><Icon size={18} strokeWidth={active ? 2.2 : 1.8} className={`shrink-0 ${active ? 'text-[#e0aa7b]' : 'text-slate-400 group-hover:text-slate-100'}`} /><span className={`min-w-0 flex-1 truncate ${collapsed ? 'lg:hidden' : ''}`}>{item.name}</span>{active && !collapsed && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#d49a6a]" />}</>;
                     const classes = `group relative flex min-h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors duration-150 ${collapsed ? 'lg:justify-center lg:px-0' : ''} ${active ? 'bg-white/[0.09] text-white shadow-[inset_2px_0_0_#d49a6a]' : 'text-slate-400 hover:bg-white/[0.055] hover:text-slate-100'}`;
                     return item.external
@@ -247,6 +266,7 @@ export default function App() {
   const { user, loading } = useAuth();
   return (
     <DialogProvider>
+    <React.Suspense fallback={<RouteLoading />}>
     <Routes>
       <Route path="/login" element={loading ? <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Checking your session…</div> : user ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route element={<RequireAuth />}>
@@ -304,6 +324,7 @@ export default function App() {
       </Route>
       <Route path="*" element={<Navigate to={user ? '/' : '/login'} replace />} />
     </Routes>
+    </React.Suspense>
     </DialogProvider>
   );
 }
