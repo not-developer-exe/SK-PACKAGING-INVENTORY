@@ -127,6 +127,7 @@ function Sidebar({ mobileOpen, onClose }) {
       { name: 'Purchase & Stock Inward', path: '/inventory/inward', icon: ArrowDownToLine, permission: 'inward.view' },
       { name: 'Expenses', path: '/expenses', icon: Receipt, permission: 'expenses.view' },
       { name: 'Bank & Cash', path: '/finance', icon: Wallet, permission: 'finance.view' },
+      { name: 'Stock Reconciliation', path: '/admin/stock-reconciliation', icon: ClipboardCheck, permission: 'stockReconciliation.view' },
       ...(user?.role === 'admin' ? [{ name: 'Firm Details', path: '/settings/company', icon: Building2 }] : []),
       { name: 'Customer & Supplier Dues', path: '/reports/financial-health', icon: Wallet, permission: 'reports.view' },
       { name: 'Profit & Loss', path: '/reports/profit-loss', icon: ChartNoAxesCombined, permission: 'reports.view' },
@@ -146,7 +147,6 @@ function Sidebar({ mobileOpen, onClose }) {
     { group: 'Reports & Administration', items: [
       ...(user?.role === 'admin' ? [{ name: 'Opening Stock', path: '/admin/opening-stock', icon: ShieldCheck }] : []),
       ...(user?.role === 'admin' ? [{ name: 'Users & Permissions', path: '/admin/users', icon: Users }] : []),
-      ...(user?.role === 'admin' ? [{ name: 'Stock Reconciliation', path: '/admin/stock-reconciliation', icon: ClipboardCheck }] : []),
       ...(user?.role === 'admin' ? [{ name: 'Data Console', path: '/admin/data', icon: Database }] : []),
       { name: 'Product Details', path: '/admin/products', icon: ClipboardCheck, permission: 'products.view' }
     ] },
@@ -472,7 +472,7 @@ export default function App() {
           <Route path="operations/waste" element={<FactoryPageShell><WasteRegisterPage /></FactoryPageShell>} />
           <Route path="admin/opening-stock" element={<OpeningStockPage />} />
           <Route path="admin/users" element={user?.role === 'admin' ? <UserManagementPage /> : <Navigate to="/" replace />} />
-          <Route path="admin/stock-reconciliation" element={<StockReconciliationPage />} />
+          <Route path="admin/stock-reconciliation" element={<RequirePermission permission="stockReconciliation.view"><StockReconciliationPage /></RequirePermission>} />
           <Route path="admin/data" element={user?.role === 'admin' ? <AdminRecordsPage /> : <Navigate to="/" replace />} />
           <Route path="admin/products" element={<RequirePermission permission="products.view"><ProductSpecificationPage /></RequirePermission>} />
         </Route>

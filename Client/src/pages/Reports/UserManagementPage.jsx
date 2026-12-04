@@ -41,7 +41,8 @@ const permissionGroups = [
       { label: 'Sales invoices', actions: [{ key: 'sales.view', label: 'View' }, { key: 'sales.create', label: 'Create' }, { key: 'sales.issue', label: 'Issue invoice' }] },
       { label: 'Customers & suppliers', actions: [{ key: 'parties.view', label: 'View' }, { key: 'parties.create', label: 'Create' }, { key: 'parties.edit', label: 'Edit' }, { key: 'parties.record', label: 'Record transaction' }] },
       { label: 'Expenses', actions: [{ key: 'expenses.view', label: 'View' }, { key: 'expenses.create', label: 'Record' }] },
-      { label: 'Bank & cash', actions: [{ key: 'finance.view', label: 'View' }, { key: 'finance.record', label: 'Record transaction' }] },
+      { label: 'Bank & cash', actions: [{ key: 'finance.view', label: 'View' }, { key: 'finance.record', label: 'Record transaction' }, { key: 'finance.accounts.manage', label: 'Add / edit / deactivate accounts' }] },
+      { label: 'Physical stock reconciliation', actions: [{ key: 'stockReconciliation.view', label: 'View & history' }, { key: 'stockReconciliation.record', label: 'Post reconciliation' }] },
       { label: 'Product details', actions: [{ key: 'products.view', label: 'View' }, { key: 'products.manage', label: 'Manage' }] }
     ]
   }
