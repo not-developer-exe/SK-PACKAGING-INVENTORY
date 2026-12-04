@@ -4,7 +4,7 @@ import { Routes, Route, Link, useLocation, Navigate, Outlet, useNavigate } from 
 import {
   LayoutDashboard, Users, FileText, Package, ArrowDownToLine, Factory, ClipboardCheck, Calculator,
   Scissors, LogOut, FilePlus2, BookOpen, ShieldCheck, ChartNoAxesCombined, Receipt, Database, Wallet, Building2,
-  Menu, X, Search, PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronRight, Home
+  Menu, X, Search, PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronRight, Home, LockKeyhole
 } from 'lucide-react';
 
 import { useAuth } from './context/AuthContext';
@@ -68,6 +68,26 @@ function RequireAuth() {
   const location = useLocation();
   if (loading) return <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Checking your session…</div>;
   return user ? <Outlet /> : <Navigate to="/login" replace state={{ from: location }} />;
+}
+
+function PermissionDeniedPage() {
+  return (
+    <div className="mx-auto flex min-h-[58vh] max-w-2xl items-center justify-center py-10">
+      <section role="alert" className="w-full rounded-3xl border border-amber-200/80 bg-white p-7 text-center shadow-sm sm:p-10">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50 text-amber-700"><LockKeyhole size={28} /></div>
+        <p className="mt-6 text-[10px] font-bold uppercase tracking-[0.2em] text-amber-700">Access restricted</p>
+        <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">You don’t have permission to access this page.</h2>
+        <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-slate-600">Your account hasn’t been granted access to this area. Please request the admin to give you the required permission.</p>
+        <p className="mt-6 text-xs font-medium text-slate-400">If you believe this is a mistake, contact your SK Packaging ERP administrator.</p>
+      </section>
+    </div>
+  );
+}
+
+function RequirePermission({ permission, children }) {
+  const { user } = useAuth();
+  const allowed = user?.role === 'admin' || user?.permissions?.[permission] === true;
+  return allowed ? children : <PermissionDeniedPage />;
 }
 
 function Sidebar({ mobileOpen, onClose }) {
@@ -417,25 +437,25 @@ export default function App() {
           <Route path="nsb/sales/manual-new" element={user?.role === 'admin' ? <ManualInvoicePage company="nsb" /> : <Navigate to="/" replace />} />
           <Route path="nsb/sales/:id" element={user?.role === 'admin' ? <InvoiceDetailPage company="nsb" /> : <Navigate to="/" replace />} />
           <Route path="nsb/parties" element={user?.role === 'admin' ? <PartyMasterPage company="nsb" /> : <Navigate to="/" replace />} />
-          <Route path="parties" element={<PartyMasterPage />} />
-          <Route path="sales" element={<SalesInvoicesPage />} />
-          <Route path="sales/new" element={<CreateInvoicePage />} />
-          <Route path="sales/manual-new" element={<ManualInvoicePage />} />
+          <Route path="parties" element={<RequirePermission permission="parties.view"><PartyMasterPage /></RequirePermission>} />
+          <Route path="sales" element={<RequirePermission permission="sales.view"><SalesInvoicesPage /></RequirePermission>} />
+          <Route path="sales/new" element={<RequirePermission permission="sales.create"><CreateInvoicePage /></RequirePermission>} />
+          <Route path="sales/manual-new" element={<RequirePermission permission="sales.create"><ManualInvoicePage /></RequirePermission>} />
           <Route path="sales/:id" element={<InvoiceDetailPage />} />
-          <Route path="b-sales" element={<SalesInvoicesPage workspace="sk-b-sales" />} />
+          <Route path="b-sales" element={<RequirePermission permission="sales.view"><SalesInvoicesPage workspace="sk-b-sales" /></RequirePermission>} />
           <Route path="b-sales/new" element={<CreateInvoicePage workspace="sk-b-sales" />} />
           <Route path="b-sales/manual-new" element={<ManualInvoicePage workspace="sk-b-sales" />} />
           <Route path="b-sales/:id" element={<InvoiceDetailPage workspace="sk-b-sales" />} />
-          <Route path="reports/profit-loss" element={<ProfitLossPage />} />
-          <Route path="reports/financial-health" element={<FinancialHealthPage />} />
-          <Route path="reports/activity" element={<PeriodActivityPage />} />
-          <Route path="reports/inventory-valuation" element={<InventoryValuationPage />} />
-          <Route path="reports/sales-reconciliation" element={<SalesDispatchReconciliationPage />} />
-          <Route path="expenses" element={<ExpensesPage />} />
-          <Route path="finance" element={<FinancePage />} />
+          <Route path="reports/profit-loss" element={<RequirePermission permission="reports.view"><ProfitLossPage /></RequirePermission>} />
+          <Route path="reports/financial-health" element={<RequirePermission permission="reports.view"><FinancialHealthPage /></RequirePermission>} />
+          <Route path="reports/activity" element={<RequirePermission permission="reports.view"><PeriodActivityPage /></RequirePermission>} />
+          <Route path="reports/inventory-valuation" element={<RequirePermission permission="reports.view"><InventoryValuationPage /></RequirePermission>} />
+          <Route path="reports/sales-reconciliation" element={<RequirePermission permission="reports.view"><SalesDispatchReconciliationPage /></RequirePermission>} />
+          <Route path="expenses" element={<RequirePermission permission="expenses.view"><ExpensesPage /></RequirePermission>} />
+          <Route path="finance" element={<RequirePermission permission="finance.view"><FinancePage /></RequirePermission>} />
           <Route path="settings/company" element={user?.role === 'admin' ? <CompanyProfilePage /> : <Navigate to="/" replace />} />
           <Route path="inventory/reels" element={<ReelStockPage />} />
-          <Route path="inventory/tukde" element={<TukdeStockPage />} />
+          <Route path="inventory/tukde" element={<RequirePermission permission="tukde.view"><TukdeStockPage /></RequirePermission>} />
           <Route path="inventory/opening-baseline" element={<OpeningStockSnapshotPage />} />
           <Route path="inventory/inward" element={<StockInwardPage />} />
           <Route path="inventory/raw-materials" element={<RawMaterialPage />} />
@@ -454,7 +474,7 @@ export default function App() {
           <Route path="admin/users" element={user?.role === 'admin' ? <UserManagementPage /> : <Navigate to="/" replace />} />
           <Route path="admin/stock-reconciliation" element={<StockReconciliationPage />} />
           <Route path="admin/data" element={user?.role === 'admin' ? <AdminRecordsPage /> : <Navigate to="/" replace />} />
-          <Route path="admin/products" element={<ProductSpecificationPage />} />
+          <Route path="admin/products" element={<RequirePermission permission="products.view"><ProductSpecificationPage /></RequirePermission>} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to={user ? '/' : '/login'} replace />} />
