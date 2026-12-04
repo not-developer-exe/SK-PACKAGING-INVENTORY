@@ -225,12 +225,12 @@ function Sidebar({ mobileOpen, onClose }) {
 
         <nav aria-label="Main navigation" className={`erp-scrollbar min-h-0 flex-1 overflow-y-auto px-2 py-4 ${collapsed ? 'lg:px-2' : ''}`}>
           {navigation.map((section) => {
-            const filteredItems = section.items.filter((item) => {
-              const allowed = !item.permission || user?.role === 'admin' || (Array.isArray(item.permission)
-                ? item.permission.some((permission) => user?.permissions?.[permission] === true)
-                : user?.permissions?.[item.permission] === true);
-              return allowed && (!search.trim() || item.name.toLowerCase().includes(search.trim().toLowerCase()));
-            });
+            // Keep the full SK Packaging feature map visible to staff.
+            // Permissions control access to the page/action, not whether the feature exists.
+            // NSB and owner-only administration sections are excluded when navigation is built above.
+            const filteredItems = section.items.filter((item) =>
+              !search.trim() || item.name.toLowerCase().includes(search.trim().toLowerCase())
+            );
             if (!filteredItems.length) return null;
             const expanded = Boolean(openGroups[section.group]) || Boolean(search.trim());
             return (
