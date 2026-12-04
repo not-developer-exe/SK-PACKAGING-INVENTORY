@@ -18,7 +18,9 @@ const publicUser = (user) => ({
 exports.listUsers = async (req, res) => {
   try {
     const users = await User.find().select('-password').sort({ createdAt: 1 }).lean();
-    return res.json({ users });
+    // Keep the public API response shape consistent with create/update: the UI
+    // uses `id` for permission drafts and PATCH /users/:id requests.
+    return res.json({ users: users.map(publicUser) });
   } catch (error) {
     console.error('[USERS] List failed:', error.message);
     return res.status(500).json({ message: 'Unable to load user accounts.' });
