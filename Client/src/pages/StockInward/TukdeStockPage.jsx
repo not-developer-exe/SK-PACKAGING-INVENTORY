@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { RefreshCw, Search, Scale } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
@@ -42,28 +43,19 @@ export default function TukdeStockPage() {
 
   useEffect(() => { load(); }, []);
 
-  // Freeze the page behind the modal without changing the user's place in the register.
+  // Freeze the ERP's scrollable content pane while the modal is open.
   useEffect(() => {
     if (!selected) return;
-    const scrollY = window.scrollY;
-    const body = document.body;
-    const previousStyles = {
-      position: body.style.position,
-      top: body.style.top,
-      left: body.style.left,
-      right: body.style.right,
-      width: body.style.width
-    };
+    const scrollRoot = document.querySelector('[data-erp-scroll-root="true"]');
+    if (!scrollRoot) return;
 
-    body.style.position = 'fixed';
-    body.style.top = `-${scrollY}px`;
-    body.style.left = '0';
-    body.style.right = '0';
-    body.style.width = '100%';
+    const scrollTop = scrollRoot.scrollTop;
+    const previousOverflowY = scrollRoot.style.overflowY;
+    scrollRoot.style.overflowY = 'hidden';
 
     return () => {
-      Object.assign(body.style, previousStyles);
-      window.scrollTo(0, scrollY);
+      scrollRoot.style.overflowY = previousOverflowY;
+      scrollRoot.scrollTop = scrollTop;
     };
   }, [selected]);
 
@@ -247,8 +239,8 @@ export default function TukdeStockPage() {
         </div>
       </section>
 
-            {selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/35 p-3 backdrop-blur-sm sm:p-5" onMouseDown={e => { if (e.target === e.currentTarget && !saving) setSelected(null); }}>
+      {selected && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/35 p-3 backdrop-blur-sm sm:p-5" onMouseDown={e => { if (e.target === e.currentTarget && !saving) setSelected(null); }}>
           <form onSubmit={verify} role="dialog" aria-modal="true" aria-labelledby="verify-tukde-title" className="my-auto max-h-[calc(100dvh-2rem)] w-full max-w-sm space-y-3 overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -276,7 +268,8 @@ export default function TukdeStockPage() {
               <button disabled={saving} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60">{saving ? 'Saving…' : 'Save verification'}</button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
