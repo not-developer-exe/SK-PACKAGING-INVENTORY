@@ -42,14 +42,27 @@ export default function TukdeStockPage() {
 
   useEffect(() => { load(); }, []);
 
-  // Preserve the register's scroll position while the verification panel is open.
+  // Freeze the page behind the modal without changing the user's place in the register.
   useEffect(() => {
     if (!selected) return;
     const scrollY = window.scrollY;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const body = document.body;
+    const previousStyles = {
+      position: body.style.position,
+      top: body.style.top,
+      left: body.style.left,
+      right: body.style.right,
+      width: body.style.width
+    };
+
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.left = '0';
+    body.style.right = '0';
+    body.style.width = '100%';
+
     return () => {
-      document.body.style.overflow = previousOverflow;
+      Object.assign(body.style, previousStyles);
       window.scrollTo(0, scrollY);
     };
   }, [selected]);
@@ -235,8 +248,8 @@ export default function TukdeStockPage() {
       </section>
 
             {selected && (
-        <div className="fixed inset-0 z-50 flex items-start justify-end overflow-y-auto bg-slate-950/25 p-3 pt-4 backdrop-blur-[2px] sm:p-5" onMouseDown={e => { if (e.target === e.currentTarget && !saving) setSelected(null); }}>
-          <form onSubmit={verify} role="dialog" aria-modal="true" aria-labelledby="verify-tukde-title" className="w-full max-w-sm space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xl sm:mt-2">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/35 p-3 backdrop-blur-sm sm:p-5" onMouseDown={e => { if (e.target === e.currentTarget && !saving) setSelected(null); }}>
+          <form onSubmit={verify} role="dialog" aria-modal="true" aria-labelledby="verify-tukde-title" className="my-auto max-h-[calc(100dvh-2rem)] w-full max-w-sm space-y-3 overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 id="verify-tukde-title" className="text-base font-semibold text-slate-900">Verify {selected.tukdeCode}</h2>
