@@ -194,7 +194,7 @@ export default function ProductionPage() {
                     const remaining = Number(item.remainingWeightKg?.$numberDecimal || item.remainingWeightKg || 0);
                     return {
                       value: item._id,
-                      label: code + ' · ' + width + ' inch · BF ' + item.bf + ' · ' + item.gsm + ' GSM · ' + remaining.toFixed(2) + ' kg left',
+                      label: code + ' · ' + width + ' inch · BF ' + item.bf + ' · ' + item.gsm + ' GSM · ' + (item.quality === 'GY' ? 'GY' : 'Natural') + ' · ' + remaining.toFixed(2) + ' kg left',
                       searchText: [code, width, item.bf, item.gsm, item.quality, remaining].join(' ')
                     };
                   });
@@ -359,7 +359,7 @@ export default function ProductionPage() {
 
                 <div className="mt-4 grid gap-4 lg:grid-cols-2">
                   <div>
-                    <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Reels consumed</h3>
+                    <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Paper materials consumed</h3>
                     <div className="space-y-2">
                       {(run.inputReels || []).map((input, index) => (
                         <div key={input._id || input.reelId || index} className="rounded-lg bg-slate-50 p-3 text-sm">
