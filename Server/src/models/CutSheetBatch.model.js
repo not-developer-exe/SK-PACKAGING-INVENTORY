@@ -22,6 +22,13 @@ const cutSheetBatchSchema = new mongoose.Schema({
     landedRatePerKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
     materialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 }
   }],
+  sourceTukde: [{
+    tukdeId: { type: mongoose.Schema.Types.ObjectId, ref: 'TukdeUnit', required: true },
+    tukdeCode: { type: String, required: true },
+    weightConsumedKg: { type: mongoose.Schema.Types.Decimal128, required: true },
+    ratePerKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
+    materialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 }
+  }],
   notes: { type: String, trim: true, maxlength: 1000, default: '' },
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   reversalReference: { type: String, trim: true },
