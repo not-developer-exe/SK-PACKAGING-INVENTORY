@@ -223,29 +223,32 @@ export default function TukdeStockPage() {
       </section>
 
             {selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
-          <form onSubmit={verify} className="w-full max-w-xl space-y-4 rounded-2xl bg-white p-6 shadow-xl">
-            <div>
-              <h2 className="text-lg font-semibold text-slate-900">Verify {selected.tukdeCode}</h2>
-              <p className="mt-1 text-sm text-slate-500">Enter the physically measured weight. For mixed pieces, add all three specification fields only when they are known.</p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-3 backdrop-blur-[2px]" onMouseDown={e => { if (e.target === e.currentTarget && !saving) setSelected(null); }}>
+          <form onSubmit={verify} role="dialog" aria-modal="true" aria-labelledby="verify-tukde-title" className="w-full max-w-sm space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="verify-tukde-title" className="text-base font-semibold text-slate-900">Verify {selected.tukdeCode}</h2>
+                <p className="mt-1 text-xs leading-5 text-slate-500">Confirm the measured weight. Add specifications only if known.</p>
+              </div>
+              <button type="button" onClick={() => setSelected(null)} disabled={saving} aria-label="Close verification" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40">×</button>
             </div>
             <label className="block text-sm font-medium text-slate-700">Physical weight (kg)
-              <input required type="number" min="0.001" step="0.001" value={verifyForm.weightKg} onChange={e => setVerifyForm(v => ({ ...v, weightKg: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+              <input required autoFocus type="number" min="0.001" step="0.001" value={verifyForm.weightKg} onChange={e => setVerifyForm(v => ({ ...v, weightKg: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
             </label>
-            <div className="grid grid-cols-3 gap-3">
-              <label className="text-sm text-slate-700">Width (in)
-                <input type="number" min="0.01" step="0.01" value={verifyForm.widthInches} onChange={e => setVerifyForm(v => ({ ...v, widthInches: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+            <div className="grid grid-cols-3 gap-2">
+              <label className="text-xs font-medium text-slate-600">Width (in)
+                <input type="number" min="0.01" step="0.01" value={verifyForm.widthInches} onChange={e => setVerifyForm(v => ({ ...v, widthInches: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm outline-none focus:border-blue-500" />
               </label>
-              <label className="text-sm text-slate-700">BF
-                <input type="number" min="1" step="1" value={verifyForm.bf} onChange={e => setVerifyForm(v => ({ ...v, bf: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+              <label className="text-xs font-medium text-slate-600">BF
+                <input type="number" min="1" step="1" value={verifyForm.bf} onChange={e => setVerifyForm(v => ({ ...v, bf: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm outline-none focus:border-blue-500" />
               </label>
-              <label className="text-sm text-slate-700">GSM
-                <input type="number" min="1" step="1" value={verifyForm.gsm} onChange={e => setVerifyForm(v => ({ ...v, gsm: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+              <label className="text-xs font-medium text-slate-600">GSM
+                <input type="number" min="1" step="1" value={verifyForm.gsm} onChange={e => setVerifyForm(v => ({ ...v, gsm: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm outline-none focus:border-blue-500" />
               </label>
             </div>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setSelected(null)} disabled={saving} className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-700">Cancel</button>
-              <button disabled={saving} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{saving ? 'Saving…' : 'Save verification'}</button>
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <button type="button" onClick={() => setSelected(null)} disabled={saving} className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">Cancel</button>
+              <button disabled={saving} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60">{saving ? 'Saving…' : 'Save verification'}</button>
             </div>
           </form>
         </div>
