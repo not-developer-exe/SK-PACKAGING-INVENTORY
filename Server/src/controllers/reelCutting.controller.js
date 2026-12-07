@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
 const ReelUnit = require('../models/ReelUnit.model');
+const TukdeUnit = require('../models/TukdeUnit.model');
+const issueTukde = require('../utils/issueTukde');
 const CutSheetBatch = require('../models/CutSheetBatch.model');
 const StockMovement = require('../models/StockMovement.model');
 const Sequence = require('../models/Sequence.model');
@@ -16,9 +18,18 @@ exports.getCuttingRegister = async (req, res) => {
     const reels = await ReelUnit.find({ ...companyFilter(req), status: { $in: ['available', 'partial'] } })
       .select('reelCode reelWidthInches bf gsm quality remainingWeightKg ratePerKg landedRatePerKg')
       .sort({ reelCode: 1 }).lean();
+    const tukdes = await TukdeUnit.find({
+      ...companyFilter(req), tukdeType: 'specified', weightSource: 'verified',
+      status: { $in: ['available', 'partial'] }, remainingWeightKg: { $gt: 0 }
+    }).select('tukdeCode widthInches bf gsm quality remainingWeightKg ratePerKg createdAt')
+      .sort({ createdAt: 1, tukdeCode: 1 }).lean();
     const filter = { ...companyFilter(req), ...buildDateRangeFilter(req.query.from, req.query.to, 'cutDate') };
     const batches = await CutSheetBatch.find(filter).sort({ cutDate: -1, createdAt: -1 }).limit(1000).lean();
-    return res.json({ reels, batches });
+    return res.json({ reels, tukdes: tukdes.map(item => ({
+      ...item,
+      remainingWeightKg: Number(item.remainingWeightKg?.toString?.() ?? item.remainingWeightKg ?? 0),
+      ratePerKg: Number(item.ratePerKg?.toString?.() ?? item.ratePerKg ?? 0)
+    })), batches });
   } catch (error) {
     console.error('[REEL CUTTING] Register failed:', error.message);
     return res.status(500).json({ message: 'Unable to fetch reel cutting register.' });
@@ -36,9 +47,9 @@ exports.recordCutting = async (req, res) => {
 
   if (cutDateRaw !== undefined && !isValidDateOnly(cutDateRaw)) return res.status(400).json({ message: 'Cutting date must be a valid YYYY-MM-DD date.' });
   if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > 10 ||
-      inputs.some((x) => !x || !mongoose.isValidObjectId(x.reelId) || !Number.isFinite(Number(x.weightConsumedKg)) || Number(x.weightConsumedKg) <= 0) ||
-      new Set(inputs.map((x) => String(x.reelId))).size !== inputs.length) {
-    return res.status(400).json({ message: 'Select 1–10 distinct reels and enter a positive consumed weight for each.' });
+      inputs.some((x) => !x || !mongoose.isValidObjectId(x.sourceType === 'tukde' ? x.tukdeId : x.reelId) || !Number.isFinite(Number(x.weightConsumedKg)) || Number(x.weightConsumedKg) <= 0) ||
+      new Set(inputs.map((x) => (x.sourceType === 'tukde' ? 'tukde:' + x.tukdeId : 'reel:' + x.reelId))).size !== inputs.length) {
+    return res.status(400).json({ message: 'Select 1–10 distinct reels or verified Tukde items and enter a positive consumed weight for each.' });
   }
   if (![lengthInches, widthInches, outputWeightKg].every(Number.isFinite) || lengthInches <= 0 || widthInches <= 0 ||
       !Number.isInteger(sheetCount) || sheetCount <= 0 || outputWeightKg <= 0 ||
@@ -63,8 +74,23 @@ exports.recordCutting = async (req, res) => {
       );
       const batchNumber = 'CS-' + String(sequence.value).padStart(6, '0');
       const sourceReels = [];
+      const sourceTukde = [];
       for (const line of inputs) {
         const weight = Number(line.weightConsumedKg);
+        if (line.sourceType === 'tukde') {
+          const issued = await issueTukde({
+            req, session, tukdeId: line.tukdeId, weightKg: weight, movementDate: cutDate,
+            movementType: 'sheet_cutting', reference: batchNumber,
+            notes: 'Issued to in-house cutter for ' + batchNumber
+          });
+          sourceTukde.push({
+            tukdeId: issued.tukdeId, tukdeCode: issued.tukdeCode,
+            weightConsumedKg: mongoose.Types.Decimal128.fromString(String(weight)),
+            ratePerKg: mongoose.Types.Decimal128.fromString(String(issued.landedRatePerKg)),
+            materialCost: mongoose.Types.Decimal128.fromString(String(issued.materialCost))
+          });
+          continue;
+        }
         const reel = await ReelUnit.findOne({ _id: line.reelId, ...companyFilter(req), status: { $in: ['available', 'partial'] } }).session(session);
         if (!reel) { const e = new Error('A selected reel is unavailable or outside S.K Packaging.'); e.statusCode = 409; throw e; }
         const current = Number(reel.remainingWeightKg.toString());
@@ -86,7 +112,10 @@ exports.recordCutting = async (req, res) => {
           notes: 'Issued to in-house cutter for ' + batchNumber, performedBy: req.user?._id
         }], { session });
       }
-      const totalMaterialCost = Number(sourceReels.reduce((sum, x) => sum + Number(x.materialCost.toString()), 0).toFixed(2));
+      const totalMaterialCost = Number([
+        ...sourceReels.map(x => x.materialCost),
+        ...sourceTukde.map(x => x.materialCost)
+      ].reduce((sum, value) => sum + Number(value.toString()), 0).toFixed(2));
       const unitCostPerKg = totalMaterialCost / outputWeightKg;
       const [batch] = await CutSheetBatch.create([{
         companyKey: req.companyKey || 'sk-packaging', batchNumber, cutDate, lengthInches, widthInches,
@@ -97,18 +126,21 @@ exports.recordCutting = async (req, res) => {
         unitCostPerKg: mongoose.Types.Decimal128.fromString(String(unitCostPerKg)),
         recoverableWasteKg: mongoose.Types.Decimal128.fromString(String(recoverableWasteKg)),
         processLossKg: mongoose.Types.Decimal128.fromString(String(processLossKg)),
-        sourceReels, notes: notes.trim(), recordedBy: req.user?._id
+        sourceReels, sourceTukde, notes: notes.trim(), recordedBy: req.user?._id
       }], { session });
       await StockMovement.create([{
         movementDate: cutDate, movementType: 'sheet_cutting', referenceId: batch._id, referenceModel: 'CutSheetBatch',
         itemType: 'sheet', specificationSummary: batchNumber + ' | ' + sheetCount + ' sheets | ' + lengthInches + '×' + widthInches + ' inch',
         quantityChange: sheetCount, weightChangeKg: mongoose.Types.Decimal128.fromString(String(outputWeightKg)),
-        notes: 'Cut-sheet batch created from ' + sourceReels.map((x) => x.reelCode).join(', '), performedBy: req.user?._id
+        notes: 'Cut-sheet batch created from ' + [
+          ...sourceReels.map(x => x.reelCode),
+          ...sourceTukde.map(x => x.tukdeCode)
+        ].join(', '), performedBy: req.user?._id
       }], { session });
       await writeAuditLog(req, {
         action: 'reel_cutting.completed', entityType: 'CutSheetBatch', entityId: batch._id, entityLabel: batchNumber,
-        summary: 'Converted ' + totalInputKg.toFixed(3) + ' kg of reels into ' + sheetCount + ' cut sheets (' + outputWeightKg + ' kg).',
-        metadata: { batchNumber, totalInputKg, outputWeightKg, recoverableWasteKg, processLossKg, totalMaterialCost }
+        summary: 'Converted ' + totalInputKg.toFixed(3) + ' kg of reels/Tukde into ' + sheetCount + ' cut sheets (' + outputWeightKg + ' kg).',
+        metadata: { batchNumber, totalInputKg, outputWeightKg, recoverableWasteKg, processLossKg, totalMaterialCost, sourceReelCount: sourceReels.length, sourceTukdeCount: sourceTukde.length }
       }, session);
       result = batch;
     });
