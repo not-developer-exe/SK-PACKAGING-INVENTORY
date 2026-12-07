@@ -46,6 +46,7 @@ const productionRunSchema = new mongoose.Schema({
   totalOutputWeightKg: { type: mongoose.Schema.Types.Decimal128, required: true },
   totalMaterialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   reelMaterialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 },
+  tukdeMaterialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   rawMaterialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   rawMaterialConsumptions: [{
     materialId: { type: mongoose.Schema.Types.ObjectId, ref: 'RawMaterial', required: true },
