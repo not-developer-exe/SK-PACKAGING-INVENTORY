@@ -8,8 +8,14 @@
       "maxDuration": 60
     }
   },
-  "regions": ["bom1"],
+  "regions": [
+    "bom1"
+  ],
   "rewrites": [
+    {
+      "source": "/box-costing/:path*",
+      "destination": "https://box-rate-calculator.vercel.app/:path*"
+    },
     {
       "source": "/api/:path*",
       "destination": "/api?__vercel_path=/:path*"
@@ -17,6 +23,13 @@
     {
       "source": "/(.*)",
       "destination": "/index.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/box-costing",
+      "destination": "/box-costing/",
+      "permanent": true
     }
   ]
 }
