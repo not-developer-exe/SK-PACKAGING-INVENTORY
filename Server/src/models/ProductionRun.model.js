@@ -3,7 +3,10 @@ const mongoose = require('mongoose');
 const companyScopePlugin = require('../utils/companyScope');
 const consumedReelSchema = new mongoose.Schema({
   companyKey: { type: String, enum: ['sk-packaging', 'nsb-industrial-solutions'], default: 'sk-packaging', index: true },
-  reelId: { type: mongoose.Schema.Types.ObjectId, ref: 'ReelUnit', required: true },
+  sourceType: { type: String, enum: ['reel', 'tukde'], default: 'reel' },
+  reelId: { type: mongoose.Schema.Types.ObjectId, ref: 'ReelUnit', default: null },
+  tukdeId: { type: mongoose.Schema.Types.ObjectId, ref: 'TukdeUnit', default: null },
+  tukdeCode: { type: String, trim: true },
   reelCode: { type: String, trim: true },
   reelRole: { type: String, enum: ['plain_surface', 'flute'], required: true },
   requestedWidthInches: { type: Number, min: 0 },
@@ -43,6 +46,7 @@ const productionRunSchema = new mongoose.Schema({
   totalOutputWeightKg: { type: mongoose.Schema.Types.Decimal128, required: true },
   totalMaterialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   reelMaterialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 },
+  tukdeMaterialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   rawMaterialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   rawMaterialConsumptions: [{
     materialId: { type: mongoose.Schema.Types.ObjectId, ref: 'RawMaterial', required: true },
