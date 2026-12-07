@@ -40,7 +40,7 @@ exports.getProductionIssueOptions = async (req, res) => {
   }
 };
 
-exports.getProductionRuns = async (req, res) =>
+exports.getProductionRuns = async (req, res) => {
   try {
     const filter = buildDateRangeFilter(req.query.from, req.query.to, 'runDate');
     const runs = await ProductionRun.find(filter)
