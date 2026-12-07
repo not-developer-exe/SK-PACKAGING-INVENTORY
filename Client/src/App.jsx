@@ -405,7 +405,7 @@ function AppLayout() {
             <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[#d49a6a]/30 bg-[#c98652]/10 text-xs font-bold text-[#9b5e35]">{(user?.name || user?.email || 'U').slice(0,1).toUpperCase()}</div>
           </div>
         </header>
-        <main ref={mainRef} className="erp-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
+        <main ref={mainRef} data-erp-scroll-root="true" className="erp-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
           <div className="erp-page-enter mx-auto w-full max-w-[1680px]">
             <RouteErrorBoundary key={location.pathname} pathname={location.pathname}>
               <Outlet />
