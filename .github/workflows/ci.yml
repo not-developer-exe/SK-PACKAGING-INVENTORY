@@ -104,6 +104,10 @@ jobs:
         run: |
           node <<'NODE'
           const config = require('./vercel.json');
+          const root = (config.rewrites || []).find(item => item.source === '/box-costing/');
+          if (!root || root.destination !== 'https://box-rate-calculator.vercel.app/') {
+            throw new Error('The /box-costing/ root rewrite is missing or points to the wrong deployment.');
+          }
           const route = (config.rewrites || []).find(item => item.source === '/box-costing/:path*');
           if (!route || route.destination !== 'https://box-rate-calculator.vercel.app/:path*') {
             throw new Error('The /box-costing same-origin proxy is missing or points to the wrong deployment.');
