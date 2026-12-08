@@ -2,7 +2,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { Routes, Route, Link, useLocation, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard, Users, FileText, Package, ArrowDownToLine, Factory, ClipboardCheck, Calculator,
+  LayoutDashboard, Users, FileText, Package, ArrowDownToLine, Factory, ClipboardCheck,
   Scissors, LogOut, FilePlus2, BookOpen, ShieldCheck, ChartNoAxesCombined, Receipt, Database, Wallet, Building2,
   Menu, X, Search, PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronRight, Home, LockKeyhole
 } from 'lucide-react';
@@ -152,7 +152,6 @@ function Sidebar({ mobileOpen, onClose }) {
     ] },
     { group: 'Factory', items: [
       { name: 'Factory Work', path: '/factory', icon: Factory, permission: ['production.view', 'reelCutting.view', 'pasting.view', 'conversion.view', 'dispatch.view'] },
-      ...(user?.role === 'admin' ? [{ name: 'Box Costing Workspace', path: '/box-costing/', icon: Calculator, external: true }] : [])
     ] },
     ...(user?.role === 'admin' ? [{ group: 'NSB Industrial Solutions', items: [
       { name: 'NSB Overview', path: '/nsb', icon: Building2 },
@@ -241,7 +240,7 @@ function Sidebar({ mobileOpen, onClose }) {
                 {(expanded || collapsed) && <div className="space-y-0.5">
                   {filteredItems.map((item) => {
                     const Icon = item.icon;
-                    const active = item.external ? location.pathname.startsWith('/box-costing') : item.path === activePath;
+                    const active = item.path === activePath;
                     const label = <><Icon size={18} strokeWidth={active ? 2.2 : 1.8} className={`shrink-0 ${active ? 'text-[#e0aa7b]' : 'text-slate-400 group-hover:text-slate-100'}`} /><span className={`min-w-0 flex-1 truncate ${collapsed ? 'lg:hidden' : ''}`}>{item.name}</span>{active && !collapsed && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#d49a6a]" />}</>;
                     const classes = `group relative flex min-h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors duration-150 ${collapsed ? 'lg:justify-center lg:px-0' : ''} ${active ? 'bg-white/[0.09] text-white shadow-[inset_2px_0_0_#d49a6a]' : 'text-slate-400 hover:bg-white/[0.055] hover:text-slate-100'}`;
                     const tooltipEvents = {
@@ -250,9 +249,7 @@ function Sidebar({ mobileOpen, onClose }) {
                       onFocus: (event) => showTooltip(event, item.name),
                       onBlur: hideTooltip
                     };
-                    return item.external
-                      ? <a key={item.path} href={item.path} aria-label={item.name} aria-current={active ? 'page' : undefined} className={classes} {...tooltipEvents}>{label}</a>
-                      : <Link key={item.path} to={item.path} aria-label={item.name} aria-current={active ? 'page' : undefined} onClick={onClose} className={classes} {...tooltipEvents}>{label}</Link>;
+                    return <Link key={item.path} to={item.path} aria-label={item.name} aria-current={active ? 'page' : undefined} onClick={onClose} className={classes} {...tooltipEvents}>{label}</Link>;
                   })}
                 </div>}
               </div>
