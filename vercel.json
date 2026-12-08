@@ -13,14 +13,6 @@
   ],
   "rewrites": [
     {
-      "source": "/box-costing/",
-      "destination": "https://box-rate-calculator.vercel.app/"
-    },
-    {
-      "source": "/box-costing/:path*",
-      "destination": "https://box-rate-calculator.vercel.app/:path*"
-    },
-    {
       "source": "/api/:path*",
       "destination": "/api?__vercel_path=/:path*"
     },
@@ -29,11 +21,5 @@
       "destination": "/index.html"
     }
   ],
-  "redirects": [
-    {
-      "source": "/box-costing",
-      "destination": "/box-costing/",
-      "permanent": true
-    }
-  ]
+  "redirects": []
 }
