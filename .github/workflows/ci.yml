@@ -93,29 +93,34 @@ jobs:
       - name: Build frontend image
         run: docker build -t sk-packaging-client:ci ./Client
 
-  box-costing-route:
-    name: Validate same-origin calculator route
-    if: github.ref != 'refs/heads/deploy/oracle-always-free'
+  standalone-calculator-boundary:
+    name: Keep the Box Costing Studio independent from ERP
     runs-on: ubuntu-latest
     steps:
       - name: Check out ERP repository
         uses: actions/checkout@v4
-      - name: Validate Vercel same-origin rewrite
+      - name: Assert ERP has no calculator proxy or API dependency
         run: |
           node <<'NODE'
+          const fs = require('node:fs');
           const config = require('./vercel.json');
-          const root = (config.rewrites || []).find(item => item.source === '/box-costing/');
-          if (!root || root.destination !== 'https://box-rate-calculator.vercel.app/') {
-            throw new Error('The /box-costing/ root rewrite is missing or points to the wrong deployment.');
+          const app = fs.readFileSync('Client/src/App.jsx', 'utf8');
+          const server = fs.readFileSync('Server/src/server.js', 'utf8');
+          const routes = JSON.stringify([...(config.rewrites || []), ...(config.redirects || [])]);
+          if (routes.includes('/box-costing') || routes.includes('box-rate-calculator.vercel.app')) {
+            throw new Error('ERP must not proxy or redirect Box Costing Studio routes.');
           }
-          const route = (config.rewrites || []).find(item => item.source === '/box-costing/:path*');
-          if (!route || route.destination !== 'https://box-rate-calculator.vercel.app/:path*') {
-            throw new Error('The /box-costing same-origin proxy is missing or points to the wrong deployment.');
+          if (app.includes('Box Costing Workspace') || app.includes('/box-costing') || app.includes('item.external')) {
+            throw new Error('ERP navigation must not link to the standalone calculator.');
           }
-          const redirect = (config.redirects || []).find(item => item.source === '/box-costing' && item.destination === '/box-costing/');
-          if (!redirect) throw new Error('The /box-costing trailing-slash redirect is missing.');
+          if (server.includes('boxCostingRoutes') || server.includes('/api/box-costing/v1')) {
+            throw new Error('ERP server must not expose calculator-specific API routes.');
+          }
+          for (const path of [
+            'Server/src/routes/boxCosting.routes.js',
+            'Server/src/controllers/boxCosting.controller.js'
+          ]) {
+            if (fs.existsSync(path)) throw new Error('Obsolete ERP calculator integration file remains: ' + path);
+          }
+          console.log('ERP and standalone Box Costing Studio are decoupled.');
           NODE
-      - name: Smoke-test calculator API deployment
-        run: |
-          response="$(curl --fail --silent --show-error https://box-rate-calculator.vercel.app/api/auth/session)"
-          node -e "const d=JSON.parse(process.argv[1]); if(typeof d.authenticated!=='boolean') process.exit(1)" "$response"
