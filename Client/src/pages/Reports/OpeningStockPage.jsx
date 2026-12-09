@@ -115,8 +115,8 @@ export default function OpeningStockPage() {
           <span className="mt-3 inline-flex text-xs font-semibold text-amber-700">Open Tukde Register →</span>
         </Link>
       </section>
-      <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-sm text-amber-900">
-        <strong>Opening-stock migration is not complete.</strong> Tukde now has a dedicated register, but its workbook balance has not been imported. Paper, Duplex, corrugation rolls, ply/pasting sheets, printed materials and finished goods still need validated category-specific mapping before import. The preserved workbook baseline remains reference-only until then.
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-sm text-emerald-900">
+        <strong>1 December 2026 closing stock loaded.</strong> Reel, Tukde, 2-ply corrugated sheets, cut paper, Jai Mata Di Duplex, raw-material quantities and Thak are posted to their stock registers. Roll stock, printed/laminated Duplex, pesting/RS sheets and finished goods are retained in the dated snapshot where the current ERP does not capture required dimensions, units or customer/specification links. Confirm pending raw-material units before daily inward or issue.
       </div>
 
       <form onSubmit={submit} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
