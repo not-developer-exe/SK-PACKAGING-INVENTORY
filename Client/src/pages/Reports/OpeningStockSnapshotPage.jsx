@@ -45,15 +45,15 @@ export default function OpeningStockSnapshotPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   useEffect(() => {
-    axiosClient.get('/opening-stock-snapshot', { params: { date: '2026-11-01' } })
+    axiosClient.get('/opening-stock-snapshot', { params: { date: '2026-12-01' } })
       .then(response => setData(response.data))
-      .catch(err => setError(err.response?.data?.message || 'Could not load the 1 November stock baseline.'))
+      .catch(err => setError(err.response?.data?.message || 'Could not load the 1 December closing-stock snapshot.'))
       .finally(() => setLoading(false));
   }, []);
   return <div className="space-y-6">
     <header>
-      <h1 className="text-2xl font-bold text-slate-900">Opening Stock — 1 November 2026</h1>
-      <p className="mt-1 text-sm text-slate-500">Imported workbook baseline. This is a reference snapshot, not a purchase or a stock movement.</p>
+      <h1 className="text-2xl font-bold text-slate-900">November Closing Stock — 1 December 2026</h1>
+      <p className="mt-1 text-sm text-slate-500">Imported from STOCK NOV.(1).xlsx. This is the November closing-stock position dated 1 December 2026, not a purchase entry.</p>
     </header>
     {loading && <p className="text-sm text-slate-500">Loading opening stock…</p>}
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
@@ -101,7 +101,7 @@ export default function OpeningStockSnapshotPage() {
           })}</tbody>
         </table>
       </div>
-      <p className="text-xs text-amber-700">This page displays the imported opening snapshot separately. It does not adjust live reel, roll, production or finished-goods balances.</p>
+      <p className="text-xs text-amber-700">This page preserves the workbook snapshot for audit. Live balances are posted into category registers where the ERP has the required specifications; stock categories without a suitable operational model remain reference-only.</p>
     </>}
   </div>;
 }
