@@ -8,7 +8,7 @@ exports.requirePermission = (permission) => (req, res, next) => {
   // The designated owner administrator always retains full access.
   if (req.user.role === 'admin') return next();
 
-  const permissions = normalizePermissions(req.user.permissions);
+  const permissions = normalizePermissions(req.user.permissions, req.user.role);
   if (permissions[permission] !== true) {
     return res.status(403).json({
       message: 'Your account does not have permission to perform this operation.',

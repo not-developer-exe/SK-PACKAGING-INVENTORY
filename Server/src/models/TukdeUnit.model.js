@@ -21,8 +21,11 @@ const tukdeUnitSchema = new mongoose.Schema({
   originalWeightKg: { type: mongoose.Schema.Types.Decimal128, required: true },
   remainingWeightKg: { type: mongoose.Schema.Types.Decimal128, required: true },
   ratePerKg: { type: mongoose.Schema.Types.Decimal128, required: true },
-  status: { type: String, enum: ['available', 'partial', 'consumed', 'pending_specification'], default: 'available' },
+  status: { type: String, enum: ['available', 'partial', 'consumed', 'pending_specification', 'superseded'], default: 'available' },
   notes: { type: String, trim: true, maxlength: 500, default: '' },
+  supersededByBatchReference: { type: String, trim: true },
+  supersededAt: { type: Date, default: null },
+  supersededReason: { type: String, trim: true, maxlength: 500 },
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   verifiedAt: { type: Date, default: null },
   verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
@@ -38,7 +41,7 @@ tukdeUnitSchema.pre('validate', function validateTukdeSpecification() {
     }
   }
   if (this.tukdeType === 'mixed') {
-    if (this.status !== 'pending_specification') {
+    if (!['pending_specification', 'superseded'].includes(this.status)) {
       throw new Error('Mixed Tukde without dimensions must remain pending specification.');
     }
     if (this.widthInches || this.bf || this.gsm) {

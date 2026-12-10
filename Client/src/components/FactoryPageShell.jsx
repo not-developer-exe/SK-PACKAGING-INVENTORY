@@ -46,7 +46,7 @@ export default function FactoryPageShell({ children }) {
           <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Factory workspace</span>
         </div>
 
-        <nav aria-label="Factory workflow" className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
+        <nav aria-label="Factory workflow" className="erp-factory-nav sticky top-0 z-20 flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-sm backdrop-blur-md">
           {visibleFactoryTabs.map(({ label, path, icon: Icon }) => {
             const active = location.pathname === path || location.pathname.startsWith(path + '/');
             return (

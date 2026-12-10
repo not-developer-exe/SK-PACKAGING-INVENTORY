@@ -3,7 +3,8 @@ import { KeyRound, ShieldCheck, UserPlus, Users, SlidersHorizontal, Save, Rotate
 import { useAuth } from '../../context/AuthContext';
 import axiosClient from '../../api/axiosClient';
 
-const blank = { name: '', email: '', password: '', role: 'accountant' };
+const blank = { name: '', email: '', password: '', role: 'office_staff' };
+const roleLabels = { accountant: 'Accountant', manager: 'Manager', office_staff: 'Office staff', worker: 'Worker' };
 const OWNER_EMAIL = 'official.additya.singh@gmail.com';
 
 const permissionGroups = [
@@ -53,6 +54,7 @@ const allPermissionKeys = permissionGroups.flatMap((group) => group.rows.flatMap
 export default function UserManagementPage() {
   const { user: currentUser } = useAuth();
   const [users, setUsers] = useState([]);
+  const [rolePresets, setRolePresets] = useState([]);
   const [form, setForm] = useState(blank);
   const [passwords, setPasswords] = useState({});
   const [permissionDrafts, setPermissionDrafts] = useState({});
@@ -67,6 +69,7 @@ export default function UserManagementPage() {
       const { data } = await axiosClient.get('/users');
       const loadedUsers = data.users || [];
       setUsers(loadedUsers);
+      setRolePresets(data.roles || []);
       setPermissionDrafts(Object.fromEntries(loadedUsers.map((item) => [item.id, item.permissions || {}])));
       setError('');
     } catch (err) {
@@ -88,7 +91,7 @@ export default function UserManagementPage() {
       setUsers((current) => [...current, data.user]);
       setPermissionDrafts((current) => ({ ...current, [data.user.id]: data.user.permissions || {} }));
       setForm(blank);
-      setSuccess('User account created with standard access. You can customize its permissions below.');
+      setSuccess('User account created with its role preset. You can customize its permissions below.');
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to create user.');
     } finally {
@@ -127,10 +130,9 @@ export default function UserManagementPage() {
   );
 
   const restoreStandardAccess = (item) => {
-    setPermissionDrafts((current) => ({
-      ...current,
-      [item.id]: Object.fromEntries(allPermissionKeys.map((key) => [key, true]))
-    }));
+    const preset = rolePresets.find((role) => role.value === item.role);
+    if (!preset) return;
+    setPermissionDrafts((current) => ({ ...current, [item.id]: { ...preset.permissions } }));
   };
 
   const activeAdmins = users.filter((item) => item.role === 'admin' && item.isActive).length;
@@ -167,10 +169,10 @@ export default function UserManagementPage() {
           <label className="text-sm font-medium text-slate-700">Full name<input required minLength="2" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-[#c98652]" /></label>
           <label className="text-sm font-medium text-slate-700">Email address<input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-[#c98652]" /></label>
           <label className="text-sm font-medium text-slate-700">Initial password<input required minLength="12" maxLength="128" type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-[#c98652]" /><span className="mt-1 block text-xs font-normal text-slate-500">Minimum 12 characters.</span></label>
-          <label className="text-sm font-medium text-slate-700">Role<select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal"><option value="accountant">Staff account</option></select></label>
+          <label className="text-sm font-medium text-slate-700">Role<select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal"><option value="accountant">Accountant</option><option value="manager">Manager</option><option value="office_staff">Office staff</option><option value="worker">Worker</option></select></label>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-slate-500">New accounts start with the current standard staff access. You can narrow permissions after creation.</p>
+          <p className="text-xs text-slate-500">Choose a role preset to start with sensible access. You can customize its permissions after creation.</p>
           <button disabled={saving} className="rounded-lg bg-[#172337] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#263b56] disabled:opacity-50">{saving ? 'Saving…' : 'Create account'}</button>
         </div>
       </form>
@@ -198,7 +200,7 @@ export default function UserManagementPage() {
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className={'rounded-full px-3 py-1 text-xs font-semibold ' + (item.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500')}>{item.isActive ? 'Active' : 'Deactivated'}</span>
-                      <span className={'rounded-full px-3 py-1 text-xs font-semibold ' + (owner ? 'bg-[#c98652]/10 text-[#92562f]' : 'bg-slate-100 text-slate-600')}>{owner ? 'Owner · Full access' : 'Staff'}</span>
+                      <span className={'rounded-full px-3 py-1 text-xs font-semibold ' + (owner ? 'bg-[#c98652]/10 text-[#92562f]' : 'bg-slate-100 text-slate-600')}>{owner ? 'Owner · Full access' : (roleLabels[item.role] || 'Staff')}</span>
                     </div>
                   </div>
 
@@ -244,7 +246,7 @@ export default function UserManagementPage() {
                   )}
 
                   <div className="flex flex-wrap items-end gap-3">
-                    <label className="text-xs text-slate-500">Role<select value={item.role} disabled={saving || owner} onChange={(e) => update(item.id, { role: e.target.value }, 'Role updated for ' + item.email)} className="mt-1 block rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"><option value="accountant">Staff account</option>{owner && <option value="admin">Owner · Administrator</option>}</select></label>
+                    <label className="text-xs text-slate-500">Role<select value={item.role} disabled={saving || owner} onChange={(e) => update(item.id, { role: e.target.value }, 'Role and default permissions updated for ' + item.email)} className="mt-1 block rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"><option value="accountant">Accountant</option><option value="manager">Manager</option><option value="office_staff">Office staff</option><option value="worker">Worker</option>{owner && <option value="admin">Owner · Administrator</option>}</select></label>
                     <button disabled={saving || (item.id === currentUser?.id && item.isActive) || owner} onClick={() => update(item.id, { isActive: !item.isActive }, item.isActive ? 'Account deactivated.' : 'Account activated.')} className="rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:opacity-40">{item.isActive ? 'Deactivate account' : 'Activate account'}</button>
                     <div className="flex min-w-[240px] flex-1 gap-2">
                       <input type="password" autoComplete="new-password" placeholder="New password (12+ chars)" value={passwords[item.id] || ''} onChange={(e) => setPasswords((current) => ({ ...current, [item.id]: e.target.value }))} className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm" />

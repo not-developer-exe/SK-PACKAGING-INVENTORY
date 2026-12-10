@@ -26,8 +26,8 @@ exports.getTukdeStock = async (req, res) => {
         .lean()
     ]);
 
-    const visible = items.filter(item => item.status !== 'consumed');
-    const summary = visible.reduce((acc, item) => {
+    const currentItems = items.filter(item => !['consumed', 'superseded'].includes(item.status));
+    const summary = currentItems.reduce((acc, item) => {
       const weight = asNumber(item.remainingWeightKg);
       const rate = asNumber(item.ratePerKg);
       acc.pieces += 1;
@@ -41,7 +41,7 @@ exports.getTukdeStock = async (req, res) => {
     }, { pieces: 0, weightKg: 0, value: 0, estimatedPieces: 0, pendingSpecificationPieces: 0, gyPieces: 0, naturalPieces: 0 });
 
     return res.json({
-      items: items.map(item => ({
+      items: currentItems.map(item => ({
         ...item,
         originalWeightKg: asNumber(item.originalWeightKg),
         remainingWeightKg: asNumber(item.remainingWeightKg),
@@ -51,7 +51,9 @@ exports.getTukdeStock = async (req, res) => {
       summary: {
         ...summary,
         weightKg: Number(summary.weightKg.toFixed(3)),
-        value: Number(summary.value.toFixed(2))
+        value: Number(summary.value.toFixed(2)),
+        supersededPieces: items.filter(item => item.status === 'superseded').length,
+        consumedPieces: items.filter(item => item.status === 'consumed').length
       },
       imports: imports.map(importRecord => ({
         ...importRecord,
@@ -234,8 +236,8 @@ exports.createOpeningTukdeStock = async (req, res) => {
 };
 
 exports.verifyTukdeWeight = async (req, res) => {
-  if (req.user?.role !== 'admin') {
-    return res.status(403).json({ message: 'Only an admin can verify opening Tukde weights and specifications.' });
+  if (req.user?.role !== 'admin' && req.user?.permissions?.['tukde.manage'] !== true) {
+    return res.status(403).json({ message: 'Your account does not have permission to verify Tukde weights and specifications.' });
   }
   if (!mongoose.isValidObjectId(req.params.id)) {
     return res.status(400).json({ message: 'Invalid Tukde item ID.' });

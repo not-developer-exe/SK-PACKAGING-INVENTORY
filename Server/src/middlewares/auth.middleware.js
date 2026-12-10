@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User.model');
-const { normalizePermissions } = require('../config/permissions');
+const { normalizePermissions, NON_ADMIN_ROLES } = require('../config/permissions');
 
 const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
 
@@ -24,10 +24,10 @@ exports.protect = async (req, res, next) => {
     if (email === ownerEmail) {
       user.role = 'admin';
     } else {
-      user.role = 'accountant';
+      user.role = NON_ADMIN_ROLES.includes(user.role) ? user.role : 'accountant';
     }
 
-    user.permissions = normalizePermissions(user.permissions);
+    user.permissions = normalizePermissions(user.permissions, user.role);
     req.user = user;
     return next();
   } catch (error) {

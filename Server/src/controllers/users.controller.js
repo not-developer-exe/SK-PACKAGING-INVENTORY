@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const User = require('../models/User.model');
 const Sequence = require('../models/Sequence.model');
 const writeAuditLog = require('../utils/writeAuditLog');
-const { PERMISSION_KEYS, normalizePermissions } = require('../config/permissions');
+const { PERMISSION_KEYS, ROLE_PRESETS, NON_ADMIN_ROLES, defaultPermissionsForRole, normalizePermissions } = require('../config/permissions');
 
 const publicUser = (user) => ({
   id: user._id,
@@ -12,7 +12,7 @@ const publicUser = (user) => ({
   isActive: user.isActive,
   createdAt: user.createdAt,
   updatedAt: user.updatedAt,
-  permissions: normalizePermissions(user.permissions)
+  permissions: normalizePermissions(user.permissions, user.role)
 });
 
 exports.listUsers = async (req, res) => {
@@ -20,7 +20,7 @@ exports.listUsers = async (req, res) => {
     const users = await User.find().select('-password').sort({ createdAt: 1 }).lean();
     // Keep the public API response shape consistent with create/update: the UI
     // uses `id` for permission drafts and PATCH /users/:id requests.
-    return res.json({ users: users.map(publicUser) });
+    return res.json({ users: users.map(publicUser), roles: ROLE_PRESETS.map(({ value, label, description, permissions }) => ({ value, label, description, permissions })) });
   } catch (error) {
     console.error('[USERS] List failed:', error.message);
     return res.status(500).json({ message: 'Unable to load user accounts.' });
@@ -32,8 +32,8 @@ exports.createUser = async (req, res) => {
   if (typeof name !== 'string' || name.trim().length < 2 ||
       typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
       typeof password !== 'string' || password.length < 12 || password.length > 128 ||
-      role !== 'accountant') {
-    return res.status(400).json({ message: 'Enter a name, valid email, password of at least 12 characters. Only the owner account can be an administrator.' });
+      !NON_ADMIN_ROLES.includes(role)) {
+    return res.status(400).json({ message: 'Enter a name, valid email, password of at least 12 characters. Choose Accountant, Manager, Office staff or Worker. Administrator access is reserved for the owner.' });
   }
   try {
     const normalizedEmail = email.trim().toLowerCase();
@@ -44,7 +44,8 @@ exports.createUser = async (req, res) => {
       name: name.trim(),
       email: normalizedEmail,
       password,
-      role: 'accountant',
+      role,
+      permissions: defaultPermissionsForRole(role),
       isActive: true
     });
     await writeAuditLog(req, { action: 'user.created', entityType: 'User', entityId: user._id, entityLabel: user.email, summary: 'User account created: ' + user.email, metadata: { role } });
@@ -60,8 +61,8 @@ exports.updateUser = async (req, res) => {
   if (name !== undefined && (typeof name !== 'string' || name.trim().length < 2)) {
     return res.status(400).json({ message: 'Name must contain at least 2 characters.' });
   }
-  if (role !== undefined && role !== 'accountant' && role !== 'admin') {
-    return res.status(400).json({ message: 'Invalid user role.' });
+  if (role !== undefined && !NON_ADMIN_ROLES.includes(role) && role !== 'admin') {
+    return res.status(400).json({ message: 'Choose Accountant, Manager, Office staff or Worker.' });
   }
   if (role === 'admin') {
     return res.status(403).json({ message: 'Administrator access is reserved exclusively for the owner account.' });
@@ -110,12 +111,14 @@ exports.updateUser = async (req, res) => {
         throw Object.assign(new Error('You cannot deactivate your own account.'), { statusCode: 400 });
       }
 
-      const before = { name: user.name, role: user.role, isActive: user.isActive, permissions: normalizePermissions(user.permissions) };
+      const before = { name: user.name, role: user.role, isActive: user.isActive, permissions: normalizePermissions(user.permissions, user.role) };
       if (name !== undefined) user.name = name.trim();
-      user.role = isOwnerAccount ? 'admin' : 'accountant';
+      const previousRole = user.role;
+      user.role = isOwnerAccount ? 'admin' : (role !== undefined ? role : (NON_ADMIN_ROLES.includes(user.role) ? user.role : 'accountant'));
+      if (!isOwnerAccount && role !== undefined && role !== previousRole) user.permissions = defaultPermissionsForRole(role);
       if (isActive !== undefined) user.isActive = isActive;
       if (password !== undefined) user.password = password;
-      if (permissions !== undefined && !isOwnerAccount) user.permissions = normalizePermissions(permissions);
+      if (permissions !== undefined && !isOwnerAccount) user.permissions = normalizePermissions(permissions, user.role);
       await user.save({ session });
 
       await writeAuditLog(req, {
@@ -126,7 +129,7 @@ exports.updateUser = async (req, res) => {
         summary: 'User account updated: ' + user.email,
         metadata: {
           before,
-          after: { name: user.name, role: user.role, isActive: user.isActive, permissions: normalizePermissions(user.permissions) },
+          after: { name: user.name, role: user.role, isActive: user.isActive, permissions: normalizePermissions(user.permissions, user.role) },
           passwordReset: password !== undefined
         }
       }, session);

@@ -6,7 +6,7 @@ const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   password: { type: String, required: true },
   name: { type: String, required: true },
-  role: { type: String, enum: ['admin', 'accountant'], default: 'accountant' },
+  role: { type: String, enum: ['admin', 'accountant', 'manager', 'office_staff', 'worker'], default: 'accountant' },
   isActive: { type: Boolean, default: true },
   permissions: { type: mongoose.Schema.Types.Mixed, default: () => ({ ...DEFAULT_ACCOUNTANT_PERMISSIONS }) }
 }, { timestamps: true });

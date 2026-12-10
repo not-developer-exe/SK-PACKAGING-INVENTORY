@@ -12,11 +12,14 @@ const tukdeOpeningImportSchema = new mongoose.Schema({
   totalWeightKg: { type: mongoose.Schema.Types.Decimal128, required: true },
   totalValue: { type: mongoose.Schema.Types.Decimal128, required: true },
   itemIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'TukdeUnit' }],
-  status: { type: String, enum: ['posted', 'reversed'], default: 'posted' },
+  status: { type: String, enum: ['posted', 'reversed', 'superseded'], default: 'posted' },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   reversedAt: { type: Date },
   reversedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-  reversalReason: { type: String, trim: true, maxlength: 500 }
+  reversalReason: { type: String, trim: true, maxlength: 500 },
+  supersededByImportReference: { type: String, trim: true },
+  supersededAt: { type: Date, default: null },
+  supersededReason: { type: String, trim: true, maxlength: 500 }
 }, { timestamps: true });
 
 tukdeOpeningImportSchema.index({ companyKey: 1, stockDate: -1 });
