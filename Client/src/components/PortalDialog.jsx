@@ -57,7 +57,7 @@ export default function PortalDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[1000] flex items-start justify-center overflow-y-auto overscroll-contain bg-slate-950/50 p-3 backdrop-blur-sm sm:items-center sm:p-6"
+      className="fixed inset-0 z-[1000] flex items-start justify-center overflow-y-auto overscroll-contain bg-slate-950/50 p-2 backdrop-blur-sm sm:items-center sm:p-6"
       onMouseDown={handleBackdropMouseDown}
     >
       <div
@@ -67,7 +67,7 @@ export default function PortalDialog({
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
         tabIndex={-1}
-        className={`my-auto flex max-h-[min(92dvh,900px)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl outline-none ${panelClassName}`}
+        className={`erp-dialog-panel my-auto flex max-h-[min(92dvh,900px)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl outline-none ${panelClassName}`}
       >
         {children}
       </div>
