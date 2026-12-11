@@ -21,8 +21,16 @@ function serializeParty(party) {
 
 function prepareBankDetails(body = {}) {
   const accountNumber = String(body.bankAccountNumber || '').replace(/\s/g, '');
-  if (!accountNumber) return { fields: null };
   const ifsc = String(body.bankIfsc || '').trim().toUpperCase();
+  if (!accountNumber) {
+    return {
+      fields: {
+        ...(body.bankAccountHolderName !== undefined ? { bankAccountHolderName: String(body.bankAccountHolderName || '').trim() } : {}),
+        ...(body.bankName !== undefined ? { bankName: String(body.bankName || '').trim() } : {}),
+        ...(body.bankBranch !== undefined ? { bankBranch: String(body.bankBranch || '').trim() } : {})
+      }
+    };
+  }
   if (!/^\d{6,24}$/.test(accountNumber)) return { error: 'Enter a valid bank account number (6–24 digits).' };
   if (!IFSC_PATTERN.test(ifsc)) return { error: 'Enter a valid IFSC before saving bank account details.' };
 
