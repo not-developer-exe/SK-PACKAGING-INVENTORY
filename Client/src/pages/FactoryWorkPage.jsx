@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   Factory, Layers, Printer, Scissors, PackageCheck, Truck, Recycle,
-  ClipboardList, Wrench, ArrowRight, Workflow
+  ClipboardList, Wrench, Workflow
 } from 'lucide-react';
 
 const streams = [
@@ -76,7 +76,7 @@ export default function FactoryWorkPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         {visibleStreams.map(stream => <div key={stream.key} className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
           <div className="mb-3"><h3 className="font-semibold text-slate-900">{stream.title}</h3><p className="mt-1 text-xs text-slate-500">{stream.description}</p></div>
-          <div className="grid gap-3 sm:grid-cols-2">{stream.steps.map((step,index) => <React.Fragment key={step.path}><ActivityCard step={step}/>{index < stream.steps.length - 1 && <div className="hidden items-center justify-center text-slate-400 sm:flex"><ArrowRight size={17}/></div>}</React.Fragment>)}</div>
+          <div className="grid gap-3 sm:grid-cols-2">{stream.steps.map(step => <ActivityCard key={step.path} step={step}/>)}</div>
         </div>)}
       </div>
     </section>
