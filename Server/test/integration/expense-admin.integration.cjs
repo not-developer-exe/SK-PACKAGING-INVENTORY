@@ -1103,6 +1103,35 @@ test('reel-to-sheet batches can be printed and consumed by in-house pasting', as
   assert.equal(depletedPrintedBatch.remainingSheets, 0);
   assert.equal(depletedPrintedBatch.status, 'consumed');
   assert.equal((await CorrugatedSheet.findById(twoPlySheet._id)).sheetCount, 0);
+
+  const reversePasting = await api('/api/factory-jobs/pasting/' + pastingResponse.data.run._id, {
+    method: 'DELETE',
+    body: { reason: 'The pasted sheet count was entered against the wrong production slip.' }
+  });
+  assert.equal(reversePasting.status, 200);
+  const restoredTwoPly = await CorrugatedSheet.findById(twoPlySheet._id);
+  assert.equal(restoredTwoPly.sheetCount, 50);
+  assert.equal(Number(restoredTwoPly.totalWeightKg.toString()), 50);
+  const restoredPrinted = await PrintedSheetBatch.findById(printedBatch._id);
+  assert.equal(restoredPrinted.remainingSheets, 50);
+  assert.equal(restoredPrinted.status, 'available');
+
+  const reversePrinting = await api('/api/factory-jobs/printing/' + printedBatch._id, {
+    method: 'DELETE',
+    body: { reason: 'The artwork run was recorded on the wrong cut-sheet batch.' }
+  });
+  assert.equal(reversePrinting.status, 200);
+  assert.equal((await PrintedSheetBatch.findById(printedBatch._id)).status, 'voided');
+  const restoredCutBatch = await CutSheetBatch.findById(cutBatch._id);
+  assert.equal(restoredCutBatch.remainingSheets, 50);
+  assert.equal(Number(restoredCutBatch.remainingWeightKg.toString()), 20);
+
+  const reverseCutting = await api('/api/factory-jobs/cutting/' + cutBatch._id, {
+    method: 'DELETE',
+    body: { reason: 'The original reel-to-sheet entry was created for the wrong order.' }
+  });
+  assert.equal(reverseCutting.status, 200);
+  assert.equal((await CutSheetBatch.findById(cutBatch._id)).status, 'reversed');
 });
 
 
