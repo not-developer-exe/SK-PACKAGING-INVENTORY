@@ -92,7 +92,7 @@ export default function ReelCuttingPage() {
               const remaining = Number(item.remainingWeightKg?.$numberDecimal || item.remainingWeightKg || 0);
               return { value:item._id, label:code+' · '+width+' inch · BF '+item.bf+' · GSM '+item.gsm+' · '+remaining.toFixed(2)+' kg left', searchText:[code,width,item.bf,item.gsm,item.quality,remaining].join(' ') };
             });
-          return <div key={i} className="grid gap-2 sm:grid-cols-[130px_minmax(0,1fr)_180px_auto]">
+          return <div key={i} className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[130px_minmax(0,1fr)_180px_auto]">
             <label className="text-xs text-slate-600">Stock type
               <select className={inputClass+' mt-1'} value={line.sourceType} onChange={e=>{ updateLine(i,'sourceType',e.target.value); updateLine(i,'reelId',''); }}>
                 <option value="tukde">Tukde first</option><option value="reel">Fresh reel</option>
