@@ -44,7 +44,7 @@ const boxProductionBatchSchema = new mongoose.Schema({
   status: { type: String, enum: ['rs_pending', 'stitching_pending', 'stitched', 'voided'], default: 'rs_pending', index: true },
   voidedAt: { type: Date },
   voidReason: { type: String, trim: true, maxlength: 500 },
-  voidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
+  voidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true });
 
