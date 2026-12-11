@@ -12,6 +12,7 @@ const User = require('../../src/models/User.model');
 const Party = require('../../src/models/Party.model');
 const Expense = require('../../src/models/Expense.model');
 const AuditLog = require('../../src/models/AuditLog.model');
+const writeAuditLog = require('../../src/utils/writeAuditLog');
 const Invoice = require('../../src/models/Invoice.model');
 const Dispatch = require('../../src/models/Dispatch.model');
 const ReelUnit = require('../../src/models/ReelUnit.model');
@@ -72,6 +73,35 @@ before(async () => {
 after(async () => {
   if (server) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   await mongoose.disconnect();
+});
+
+test('audit log accepts every supported ERP user role', async () => {
+  const actors = [
+    await User.findOne({ role: 'admin' }),
+    await User.findOne({ role: 'accountant' }),
+    await User.create({ name: 'Manager Audit Test', email: 'manager-audit@test.local', password: 'ManagerPassword-12345', role: 'manager', isActive: true }),
+    await User.create({ name: 'Office Staff Audit Test', email: 'office-audit@test.local', password: 'OfficePassword-12345', role: 'office_staff', isActive: true }),
+    await User.create({ name: 'Worker Audit Test', email: 'worker-audit@test.local', password: 'WorkerPassword-12345', role: 'worker', isActive: true })
+  ];
+
+  for (const actor of actors) {
+    assert.ok(actor, 'Expected a test actor for each supported role');
+    const entry = await writeAuditLog(
+      { companyKey: 'sk-packaging', user: actor },
+      {
+        action: 'integration.role_audit.created',
+        entityType: 'FactoryJob',
+        entityId: new mongoose.Types.ObjectId(),
+        entityLabel: actor.role + ' role test',
+        summary: 'Confirm audit logs accept the supported ' + actor.role + ' role.',
+        metadata: { role: actor.role }
+      }
+    );
+    assert.ok(entry, 'Audit event should be saved for ' + actor.role);
+    assert.equal(entry.actorRole, actor.role);
+    await AuditLog.deleteOne({ _id: entry._id });
+  }
+  await User.deleteMany({ email: { $in: ['manager-audit@test.local', 'office-audit@test.local', 'worker-audit@test.local'] } });
 });
 
 test('admin console and expense register enforce roles and keep an audit trail', async () => {
