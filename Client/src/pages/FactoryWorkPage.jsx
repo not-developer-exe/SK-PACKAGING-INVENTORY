@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   Factory, Layers, Printer, Scissors, PackageCheck, Truck, Recycle,
-  ClipboardList, Wrench, Workflow
+  ClipboardList, Wrench, Workflow, ArrowRight
 } from 'lucide-react';
 
 const streams = [
