@@ -90,6 +90,16 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
     scrollbar-width: thin;
   }
   .erp-page-content table {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+  .erp-page-content :is(div, label)[class*="min-w-["] {
+    min-width: 0;
     max-width: 100%;
   }
   .erp-page-content :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
