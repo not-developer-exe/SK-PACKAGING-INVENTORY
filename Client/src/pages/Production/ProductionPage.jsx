@@ -4,6 +4,7 @@ import { inventoryService } from '../../services/inventoryService';
 import { productionService } from '../../services/productionService';
 import DateRangeFilter from '../../components/DateRangeFilter';
 import SearchableSelect from '../../components/SearchableSelect';
+import FactoryJobActions from '../../components/FactoryJobActions';
 import { Factory, Plus, Loader2, Save, Trash2 } from 'lucide-react';
 
 export default function ProductionPage() {
@@ -369,7 +370,7 @@ export default function ProductionPage() {
                   <span className="text-slate-600">{Number(run.totalInputWeightKg?.$numberDecimal || run.totalInputWeightKg || 0).toFixed(2)} kg input → {Number(run.totalOutputWeightKg?.$numberDecimal || run.totalOutputWeightKg || 0).toFixed(2)} kg sheets · ₹{Number(run.totalMaterialCost?.$numberDecimal || run.totalMaterialCost || 0).toFixed(2)} material cost</span>
                   <span className={run.widthSubstitutions?.length ? "rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800" : "rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-800"}>{run.widthSubstitutions?.length || 0} width substitutions</span>
                 </summary>
-                <div className="mt-2 text-xs text-slate-500">Operator: {run.operatorName || '—'} · Machine: {run.machineName || 'Not recorded'}</div>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><div className="text-xs text-slate-500">Operator: {run.operatorName || '—'} · Machine: {run.machineName || 'Not recorded'}</div><FactoryJobActions stage="corrugation" job={run} label={run.runNumber} onChanged={loadData} compact/></div>
 
                 <div className="mt-4 grid gap-4 lg:grid-cols-2">
                   <div>
