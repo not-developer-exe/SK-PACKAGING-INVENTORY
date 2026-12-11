@@ -10,7 +10,7 @@ const pastingRunSchema = new mongoose.Schema({
   sourceSheetId: { type: mongoose.Schema.Types.ObjectId, ref: 'CorrugatedSheet', required: true },
   facingBatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'FacingMaterialBatch', default: null },
   printedSheetBatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'PrintedSheetBatch', default: null },
-  facingSourceType: { type: String, enum: ['received_material', 'printed_sheet'], default: 'received_material' }
+  facingSourceType: { type: String, enum: ['received_material', 'printed_sheet'], default: 'received_material' },
   sheetsConsumed: { type: Number, required: true },
   facingSheetsConsumed: { type: Number, required: true },
   outputSheetCount: { type: Number, required: true },
