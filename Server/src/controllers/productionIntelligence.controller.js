@@ -8,7 +8,7 @@ const { buildDateRangeFilter } = require('../utils/dateFilters');
 
 exports.performance = async (req, res) => {
   try {
-    const runs = await ProductionRun.find(buildDateRangeFilter(req.query.from, req.query.to, 'runDate'))
+    const runs = await ProductionRun.find({ ...buildDateRangeFilter(req.query.from, req.query.to, 'runDate'), status: { $ne: 'voided' } })
       .select('machineName shift operatorName totalInputWeightKg totalOutputWeightKg recoverableWasteKg processLossKg totalMaterialCost')
       .lean();
 
