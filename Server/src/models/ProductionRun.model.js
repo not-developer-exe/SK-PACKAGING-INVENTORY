@@ -68,7 +68,10 @@ const productionRunSchema = new mongoose.Schema({
   processLossKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   // Kept for compatibility; new records store recoverable scrap here.
   wasteGeneratedKg: { type: mongoose.Schema.Types.Decimal128, required: true },
-  status: { type: String, enum: ['draft', 'completed'], default: 'draft' },
+  status: { type: String, enum: ['draft', 'completed', 'voided'], default: 'draft' },
+  voidedAt: { type: Date },
+  voidReason: { type: String, trim: true, maxlength: 500 },
+  voidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true });
 
