@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import axiosClient from '../../api/axiosClient';
 import { Plus, Search, ArrowDownToLine, ArrowUpFromLine, Package, AlertTriangle, Clock3, X, RefreshCw, Loader2 } from 'lucide-react';
+import PortalDialog from '../../components/PortalDialog';
 
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const blankMaterial = { code: '', name: '', category: 'consumable', uom: 'pcs', reorderLevel: '0' };
@@ -47,6 +48,7 @@ export default function RawMaterialPage() {
     [materials]
   );
   const activeMaterials = useMemo(() => materials.filter(material => material.isActive), [materials]);
+  const movementMaterials = useMemo(() => activeMaterials.filter(material => material.uom !== 'pending'), [activeMaterials]);
   const pendingUnitMaterials = useMemo(() => materials.filter(material => material.isActive && material.uom === 'pending'), [materials]);
   const filteredMaterials = useMemo(() => materials.filter(material => {
     const matchesSearch = [material.code, material.name].some(value => String(value || '').toLowerCase().includes(search.toLowerCase()));
@@ -57,9 +59,13 @@ export default function RawMaterialPage() {
 
   const create = async event => {
     event.preventDefault();
+    if (busy) return;
+    const reorderLevel = Number(form.reorderLevel || 0);
+    if (!form.code.trim() || !form.name.trim()) { setError('Enter both a material code and name.'); return; }
+    if (!Number.isFinite(reorderLevel) || reorderLevel < 0) { setError('Reorder level must be a valid non-negative number.'); return; }
     setBusy(true); setError(''); setSuccess('');
     try {
-      await axiosClient.post('/raw-materials', form);
+      await axiosClient.post('/raw-materials', { ...form, code: form.code.trim(), name: form.name.trim(), reorderLevel });
       setForm(blankMaterial);
       setShowNew(false);
       setSuccess('Raw material master created.');
@@ -71,10 +77,17 @@ export default function RawMaterialPage() {
 
   const postMovement = async event => {
     event.preventDefault();
+    if (busy) return;
+    const selected = movementMaterials.find(material => material._id === movement.materialId);
+    const quantity = Number(movement.quantity);
+    const rate = Number(movement.rate || 0);
+    if (!selected) { setError('Choose a material with a confirmed unit of measure first.'); return; }
+    if (!Number.isFinite(quantity) || quantity <= 0) { setError('Quantity must be greater than zero.'); return; }
+    if (!Number.isFinite(rate) || rate < 0) { setError('Rate must be a valid non-negative number.'); return; }
+    if (!movement.movementDate) { setError('Select the movement date.'); return; }
     setBusy(true); setError(''); setSuccess('');
     try {
-      await axiosClient.post('/raw-materials/movements', movement);
-      const selected = materials.find(material => material._id === movement.materialId);
+      await axiosClient.post('/raw-materials/movements', { ...movement, quantity, rate });
       setSuccess((movement.movementType === 'opening' ? 'Opening balance posted for ' : movement.movementType === 'inward' ? 'Received ' : 'Issued ') + (selected?.name || 'material') + ' successfully.');
       setMovement({ ...blankMovement, materialId: movement.materialId, movementDate: today() });
       setShowMovement(false);
@@ -84,7 +97,11 @@ export default function RawMaterialPage() {
     } finally { setBusy(false); }
   };
 
-  const confirmUnit = async event => { event.preventDefault(); if (!unitEditor) return; setBusy(true); setError(''); setSuccess(''); try { await axiosClient.patch('/raw-materials/' + unitEditor._id + '/uom', { uom: unitValue }); setUnitEditor(null); setSuccess('Unit confirmed for ' + unitEditor.name + '.'); await load(); } catch (err) { setError(err.response?.data?.message || err.message || 'Unable to confirm material unit.'); } finally { setBusy(false); } };
+  const confirmUnit = async event => { event.preventDefault(); if (!unitEditor || busy) return; setBusy(true); setError(''); setSuccess(''); try { await axiosClient.patch('/raw-materials/' + unitEditor._id + '/uom', { uom: unitValue }); setUnitEditor(null); setSuccess('Unit confirmed for ' + unitEditor.name + '.'); await load(); } catch (err) { setError(err.response?.data?.message || err.message || 'Unable to confirm material unit.'); } finally { setBusy(false); } };
+
+  const closeNew = () => { if (busy) return; setShowNew(false); setError(''); };
+  const closeMovement = () => { if (busy) return; setShowMovement(false); setError(''); };
+  const closeUnitEditor = () => { if (busy) return; setUnitEditor(null); setError(''); };
 
   const field = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
   const label = 'mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500';
@@ -93,7 +110,7 @@ export default function RawMaterialPage() {
   return <div className="mx-auto max-w-7xl space-y-6">
     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div><p className="text-xs font-semibold uppercase tracking-widest text-blue-700">Inventory · Consumables</p><h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Raw Material Stock</h1><p className="mt-1 text-sm text-slate-500">Manage glue, packing, printing and other production consumables with inward and issue history.</p></div>
-      <div className="flex flex-wrap gap-2"><button type="button" onClick={() => { setError(''); setShowNew(true); }} className={button + ' border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}><Plus size={16}/> Add material</button><button type="button" onClick={() => { setError(''); setMovement({ ...blankMovement, materialId: materials.find(material => material.isActive)?._id || '' }); setShowMovement(true); }} disabled={!activeMaterials.length} className={button + ' bg-blue-700 text-white hover:bg-blue-800'}><ArrowDownToLine size={16}/> Receive / issue stock</button></div>
+      <div className="flex flex-wrap gap-2"><button type="button" onClick={() => { setError(''); setShowNew(true); }} className={button + ' border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}><Plus size={16}/> Add material</button><button type="button" onClick={() => { setError(''); setMovement({ ...blankMovement, materialId: movementMaterials[0]?._id || '' }); setShowMovement(true); }} disabled={!movementMaterials.length} className={button + ' bg-blue-700 text-white hover:bg-blue-800'}><ArrowDownToLine size={16}/> Receive / issue stock</button></div>
     </div>
 
     {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
@@ -131,21 +148,70 @@ export default function RawMaterialPage() {
       <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Date</th><th className="px-5 py-3">Material</th><th className="px-5 py-3">Movement</th><th className="px-5 py-3 text-right">Quantity</th><th className="px-5 py-3 text-right">Balance after</th><th className="px-5 py-3">Reference</th></tr></thead><tbody className="divide-y divide-slate-100">{filteredMovements.map(item => <tr key={item._id} className="hover:bg-slate-50"><td className="px-5 py-3">{new Date(item.movementDate).toLocaleDateString('en-IN')}</td><td className="px-5 py-3 font-medium text-slate-800">{item.materialId?.name || 'Material'}</td><td className="px-5 py-3 capitalize">{item.movementType.replaceAll('_', ' ')}</td><td className="px-5 py-3 text-right tabular-nums">{Number(item.quantity).toLocaleString('en-IN')} {item.materialId?.uom || ''}</td><td className="px-5 py-3 text-right tabular-nums">{Number(item.balanceAfter).toLocaleString('en-IN')}</td><td className="px-5 py-3">{item.reference || '—'}</td></tr>)}{!filteredMovements.length && <tr><td colSpan="6" className="px-5 py-10 text-center text-sm text-slate-500">No movements found.</td></tr>}</tbody></table></div>
     </section>
 
-    {showNew && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"><form onSubmit={create} className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl"><div className="flex items-center justify-between border-b border-slate-100 p-5"><div><h2 className="font-bold text-slate-900">Add raw material</h2><p className="mt-1 text-xs text-slate-500">Create the item once, then record inward and consumption movements against it.</p></div><button type="button" onClick={() => setShowNew(false)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={18}/></button></div>{error && <div role="alert" className="mx-5 mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}<div className="grid gap-3 p-5 sm:grid-cols-2">
-      <div><label className={label}>Material code *</label><input required value={form.code} onChange={event => setForm({ ...form, code: event.target.value })} placeholder="e.g. GLU-001" className={field}/></div>
-      <div><label className={label}>Material name *</label><input required value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} placeholder="e.g. Starch glue" className={field}/></div>
-      <div><label className={label}>Category *</label><select value={form.category} onChange={event => setForm({ ...form, category: event.target.value })} className={field}>{categories.map(category => <option key={category} value={category}>{category[0].toUpperCase() + category.slice(1)}</option>)}</select></div>
-      <div><label className={label}>Unit of measure *</label><select value={form.uom} onChange={event => setForm({ ...form, uom: event.target.value })} className={field}>{['kg','g','litre','ml','pcs','roll','box','bundle'].map(unit => <option key={unit} value={unit}>{unit}</option>)}</select></div>
-      <div className="sm:col-span-2"><label className={label}>Reorder level</label><input type="number" min="0" step="0.001" value={form.reorderLevel} onChange={event => setForm({ ...form, reorderLevel: event.target.value })} className={field}/></div>
-    </div><div className="flex justify-end gap-2 border-t border-slate-100 p-5"><button type="button" onClick={() => setShowNew(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Cancel</button><button disabled={busy} className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Saving…' : 'Save material'}</button></div></form></div>}
+    {showNew && <PortalDialog labelledBy="raw-material-new-title" panelClassName="max-w-2xl" onClose={closeNew} preventClose={busy}>
+      <form onSubmit={create} className="min-h-0 flex-1 overflow-y-auto erp-scrollbar">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white p-5">
+          <div><h2 id="raw-material-new-title" className="font-bold text-slate-900">Add raw material</h2><p className="mt-1 text-xs text-slate-500">Create the item once, then record inward and consumption movements against it.</p></div>
+          <button type="button" onClick={closeNew} disabled={busy} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50" aria-label="Close"><X size={18}/></button>
+        </div>
+        {error && <div role="alert" className="mx-5 mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+        <div className="grid gap-3 p-5 sm:grid-cols-2">
+          <div><label className={label}>Material code *</label><input required maxLength="40" value={form.code} onChange={event => setForm({ ...form, code: event.target.value })} placeholder="e.g. GLU-001" className={field}/></div>
+          <div><label className={label}>Material name *</label><input required maxLength="120" value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} placeholder="e.g. Starch glue" className={field}/></div>
+          <div><label className={label}>Category *</label><select value={form.category} onChange={event => setForm({ ...form, category: event.target.value })} className={field}>{categories.map(category => <option key={category} value={category}>{category[0].toUpperCase() + category.slice(1)}</option>)}</select></div>
+          <div><label className={label}>Unit of measure *</label><select value={form.uom} onChange={event => setForm({ ...form, uom: event.target.value })} className={field}>{['kg','g','litre','ml','pcs','roll','box','bundle'].map(unit => <option key={unit} value={unit}>{unit}</option>)}</select></div>
+          <div className="sm:col-span-2"><label className={label}>Reorder level</label><input type="number" min="0" step="0.001" value={form.reorderLevel} onChange={event => setForm({ ...form, reorderLevel: event.target.value })} className={field}/></div>
+        </div>
+        <div className="sticky bottom-0 flex justify-end gap-2 border-t border-slate-100 bg-white p-5">
+          <button type="button" onClick={closeNew} disabled={busy} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-50">Cancel</button>
+          <button disabled={busy} className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Saving…' : 'Save material'}</button>
+        </div>
+      </form>
+    </PortalDialog>}
 
-    {unitEditor && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"><form onSubmit={confirmUnit} className="w-full max-w-md rounded-2xl bg-white shadow-2xl"><div className="border-b border-slate-100 p-5"><h2 className="font-bold text-slate-900">Confirm material unit</h2><p className="mt-1 text-xs text-slate-500">{unitEditor.name} · source workbook did not specify a unit. Confirm the correct unit before this balance can be used in production.</p></div><div className="p-5"><label className={label}>Unit of measure</label><select value={unitValue} onChange={event => setUnitValue(event.target.value)} className={field}>{['kg','g','litre','ml','pcs','roll','box','bundle'].map(unit => <option key={unit} value={unit}>{unit}</option>)}</select></div><div className="flex justify-end gap-2 border-t border-slate-100 p-5"><button type="button" onClick={() => setUnitEditor(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Cancel</button><button disabled={busy} className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white">{busy ? 'Saving…' : 'Confirm unit'}</button></div></form></div>}
+    {unitEditor && <PortalDialog labelledBy="raw-material-unit-title" panelClassName="max-w-md" onClose={closeUnitEditor} preventClose={busy}>
+      <form onSubmit={confirmUnit} className="min-h-0 flex-1 overflow-y-auto erp-scrollbar">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 p-5">
+          <div><h2 id="raw-material-unit-title" className="font-bold text-slate-900">Confirm material unit</h2><p className="mt-1 text-xs text-slate-500">{unitEditor.name} · source workbook did not specify a unit. Confirm the correct unit before this balance can be used in production.</p></div>
+          <button type="button" onClick={closeUnitEditor} disabled={busy} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50" aria-label="Close"><X size={18}/></button>
+        </div>
+        {error && <div role="alert" className="mx-5 mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+        <div className="p-5"><label className={label}>Unit of measure</label><select value={unitValue} onChange={event => setUnitValue(event.target.value)} className={field}>{['kg','g','litre','ml','pcs','roll','box','bundle'].map(unit => <option key={unit} value={unit}>{unit}</option>)}</select></div>
+        <div className="flex justify-end gap-2 border-t border-slate-100 p-5">
+          <button type="button" onClick={closeUnitEditor} disabled={busy} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-50">Cancel</button>
+          <button disabled={busy} className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Saving…' : 'Confirm unit'}</button>
+        </div>
+      </form>
+    </PortalDialog>}
 
-    {showMovement && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"><form onSubmit={postMovement} className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl"><div className="flex items-center justify-between border-b border-slate-100 p-5"><div><h2 className="font-bold text-slate-900">Record raw material movement</h2><p className="mt-1 text-xs text-slate-500">Inward adds to available stock; issue reduces it for production or use.</p></div><button type="button" onClick={() => setShowMovement(false)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={18}/></button></div>{error && <div role="alert" className="mx-5 mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}<div className="space-y-4 p-5">
-      <div className="grid grid-cols-3 rounded-xl bg-slate-100 p-1"><button type="button" aria-pressed={movement.movementType === 'opening'} onClick={() => setMovement({ ...movement, movementType: 'opening', movementDate: '2026-11-01', reference: 'OPENING-2026-11-01', notes: 'Opening quantity imported from STOCK oct.(3).xlsx' })} className={movement.movementType === 'opening' ? 'rounded-lg bg-white px-2 py-2.5 text-xs font-bold text-blue-700 shadow-sm' : 'rounded-lg px-2 py-2.5 text-xs font-semibold text-slate-500'}>Opening balance</button><button type="button" aria-pressed={movement.movementType === 'inward'} onClick={() => setMovement({ ...movement, movementType: 'inward' })} className={movement.movementType === 'inward' ? 'rounded-lg bg-white px-2 py-2.5 text-xs font-bold text-emerald-700 shadow-sm' : 'rounded-lg px-2 py-2.5 text-xs font-semibold text-slate-500'}><ArrowDownToLine size={15} className="mr-1 inline"/>Inward</button><button type="button" aria-pressed={movement.movementType === 'issue'} onClick={() => setMovement({ ...movement, movementType: 'issue' })} className={movement.movementType === 'issue' ? 'rounded-lg bg-white px-2 py-2.5 text-xs font-bold text-amber-700 shadow-sm' : 'rounded-lg px-2 py-2.5 text-xs font-semibold text-slate-500'}><ArrowUpFromLine size={15} className="mr-1 inline"/>Issue</button></div>
-      <div><label className={label}>Material *</label><select required value={movement.materialId} onChange={event => setMovement({ ...movement, materialId: event.target.value })} className={field}><option value="">Select material</option>{activeMaterials.map(material => <option key={material._id} value={material._id}>{material.code} — {material.name} ({material.currentQty} {material.uom === 'pending' ? 'unit pending' : material.uom} available)</option>)}</select></div>
-      <div className="grid gap-3 sm:grid-cols-3"><div><label className={label}>Quantity *</label><input required type="number" min="0.000001" step="any" value={movement.quantity} onChange={event => setMovement({ ...movement, quantity: event.target.value })} className={field}/></div><div><label className={label}>Rate per unit (₹)</label><input type="number" min="0" step="any" value={movement.rate} onChange={event => setMovement({ ...movement, rate: event.target.value })} className={field}/></div><div><label className={label}>Movement date *</label><input required type="date" value={movement.movementDate} onChange={event => setMovement({ ...movement, movementDate: event.target.value })} className={field}/></div></div>
-      <div><label className={label}>Bill / reference</label><input value={movement.reference} onChange={event => setMovement({ ...movement, reference: event.target.value })} placeholder="Invoice number, production reference…" className={field}/></div><div><label className={label}>Notes</label><textarea rows="2" value={movement.notes} onChange={event => setMovement({ ...movement, notes: event.target.value })} className={field} placeholder="Optional notes"/></div>
-    </div><div className="flex justify-end gap-2 border-t border-slate-100 p-5"><button type="button" onClick={() => setShowMovement(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Cancel</button><button disabled={busy || !activeMaterials.length} className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy && <Loader2 size={15} className="animate-spin"/>}{movement.movementType === 'opening' ? 'Post opening balance' : movement.movementType === 'inward' ? 'Post inward' : 'Post issue'}</button></div></form></div>}
+    {showMovement && <PortalDialog labelledBy="raw-material-movement-title" panelClassName="max-w-2xl" onClose={closeMovement} preventClose={busy}>
+      <form onSubmit={postMovement} className="min-h-0 flex-1 overflow-y-auto erp-scrollbar">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white p-5">
+          <div><h2 id="raw-material-movement-title" className="font-bold text-slate-900">Record raw material movement</h2><p className="mt-1 text-xs text-slate-500">Inward adds to available stock; issue reduces it for production or use.</p></div>
+          <button type="button" onClick={closeMovement} disabled={busy} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50" aria-label="Close"><X size={18}/></button>
+        </div>
+        {error && <div role="alert" className="mx-5 mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+        <div className="space-y-4 p-5">
+          <div className="grid grid-cols-3 rounded-xl bg-slate-100 p-1">
+            <button type="button" aria-pressed={movement.movementType === 'opening'} onClick={() => setMovement(current => ({ ...current, movementType: 'opening' }))} className={movement.movementType === 'opening' ? 'rounded-lg bg-white px-2 py-2.5 text-xs font-bold text-blue-700 shadow-sm' : 'rounded-lg px-2 py-2.5 text-xs font-semibold text-slate-500'}>Opening balance</button>
+            <button type="button" aria-pressed={movement.movementType === 'inward'} onClick={() => setMovement(current => ({ ...current, movementType: 'inward' }))} className={movement.movementType === 'inward' ? 'rounded-lg bg-white px-2 py-2.5 text-xs font-bold text-emerald-700 shadow-sm' : 'rounded-lg px-2 py-2.5 text-xs font-semibold text-slate-500'}><ArrowDownToLine size={15} className="mr-1 inline"/>Inward</button>
+            <button type="button" aria-pressed={movement.movementType === 'issue'} onClick={() => setMovement(current => ({ ...current, movementType: 'issue' }))} className={movement.movementType === 'issue' ? 'rounded-lg bg-white px-2 py-2.5 text-xs font-bold text-amber-700 shadow-sm' : 'rounded-lg px-2 py-2.5 text-xs font-semibold text-slate-500'}><ArrowUpFromLine size={15} className="mr-1 inline"/>Issue</button>
+          </div>
+          <div><label className={label}>Material *</label><select required value={movement.materialId} onChange={event => setMovement({ ...movement, materialId: event.target.value })} className={field}><option value="">Select material</option>{movementMaterials.map(material => <option key={material._id} value={material._id}>{material.code} — {material.name} ({material.currentQty} {material.uom} available)</option>)}</select>{!movementMaterials.length && <p className="mt-1 text-xs text-amber-700">No eligible materials. Confirm pending units first.</p>}</div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div><label className={label}>Quantity *</label><input required type="number" min="0.000001" step="any" value={movement.quantity} onChange={event => setMovement({ ...movement, quantity: event.target.value })} className={field}/></div>
+            <div><label className={label}>Rate per unit (₹)</label><input type="number" min="0" step="any" value={movement.rate} onChange={event => setMovement({ ...movement, rate: event.target.value })} className={field}/></div>
+            <div><label className={label}>Movement date *</label><input required type="date" value={movement.movementDate} onChange={event => setMovement({ ...movement, movementDate: event.target.value })} className={field}/></div>
+          </div>
+          <div><label className={label}>Bill / reference</label><input maxLength="100" value={movement.reference} onChange={event => setMovement({ ...movement, reference: event.target.value })} placeholder="Invoice number, production reference…" className={field}/></div>
+          <div><label className={label}>Notes</label><textarea rows="2" maxLength="500" value={movement.notes} onChange={event => setMovement({ ...movement, notes: event.target.value })} className={field} placeholder="Optional notes"/></div>
+        </div>
+        <div className="sticky bottom-0 flex justify-end gap-2 border-t border-slate-100 bg-white p-5">
+          <button type="button" onClick={closeMovement} disabled={busy} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-50">Cancel</button>
+          <button disabled={busy || !movementMaterials.length} className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy && <Loader2 size={15} className="animate-spin"/>}{movement.movementType === 'opening' ? 'Post opening balance' : movement.movementType === 'inward' ? 'Post inward' : 'Post issue'}</button>
+        </div>
+      </form>
+    </PortalDialog>}
+
   </div>;
 }
