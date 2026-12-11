@@ -1197,6 +1197,14 @@ test('factory jobs support audited edits and guarded stage reversals', async () 
   const correctedFinished = await FinishedBox.findById(finished._id);
   assert.equal(correctedFinished.quantityProduced, 7);
   assert.equal(correctedFinished.quantityAvailable, 7);
+  const stitchingCorrectionMovement = await StockMovement.findOne({
+    referenceId: finished._id,
+    referenceModel: 'FinishedBox',
+    movementType: 'adjustment',
+    notes: /Stitching quantity correction/
+  });
+  assert.ok(stitchingCorrectionMovement, 'Stitching quantity correction must be written to the stock ledger');
+  assert.equal(stitchingCorrectionMovement.quantityChange, -1);
 
   const reverseStitching = await api('/api/factory-jobs/stitching/' + batch._id, {
     method: 'DELETE', body: { reason: 'This finished batch was entered against an incorrect stitching slip.' }
