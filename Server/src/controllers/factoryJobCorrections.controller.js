@@ -502,6 +502,14 @@ exports.updateJob = async (req, res) => {
         finished.costPerBox = newGood > 0 ? Number((totalCost / newGood).toFixed(4)) : 0;
         finished.costBreakdown = { ...finished.costBreakdown, costPerBox: finished.costPerBox };
         await finished.save({ session });
+        if (delta !== 0) {
+          await logAdjustment(req, session, {
+            referenceId: finished._id, referenceModel: 'FinishedBox', itemType: 'finished_good',
+            quantityChange: delta, weightChangeKg: 0,
+            summary: finished.batchNumber + ' corrected stitched quantity',
+            notes: 'Stitching quantity correction. Reason: ' + reason
+          });
+        }
       }
       if (stage === 'rs' && (body.rsOutputQty !== undefined || body.rsRejectedQty !== undefined)) {
         if (Number(job.rsOutputQty) + Number(job.rsRejectedQty) !== Number(job.quantityAtRotary)) throw fail('RS good output plus rejects must equal Rotary input.', 400);
