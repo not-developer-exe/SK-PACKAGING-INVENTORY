@@ -124,7 +124,12 @@ export default function PartyMasterPage({ company = 'sk' }) {
 
 
   const updateBankField = (field, value) => {
-    setPartyForm((old) => ({ ...old, [field]: value, bankVerificationToken: '', bankVerificationStatus: 'pending' }));
+    const requiresReverification = ['bankAccountHolderName', 'bankAccountNumber', 'bankIfsc'].includes(field);
+    setPartyForm((old) => ({
+      ...old,
+      [field]: value,
+      ...(requiresReverification ? { bankVerificationToken: '', bankVerificationStatus: 'pending' } : {})
+    }));
   };
 
   const verifyBankAccount = async () => {
@@ -483,7 +488,7 @@ export default function PartyMasterPage({ company = 'sk' }) {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block text-sm">Account holder name<input value={partyForm.bankAccountHolderName} onChange={(e) => updateBankField('bankAccountHolderName', e.target.value)} className="mt-1 w-full rounded-lg border bg-white px-3 py-2" /></label>
               <label className="block text-sm">Bank name<input value={partyForm.bankName} onChange={(e) => updateBankField('bankName', e.target.value)} className="mt-1 w-full rounded-lg border bg-white px-3 py-2" /></label>
-              <label className="block text-sm">Account number<input inputMode="numeric" autoComplete="off" value={partyForm.bankAccountNumber} onChange={(e) => updateBankField('bankAccountNumber', e.target.value.replace(/D/g, '').slice(0, 24))} placeholder={editingParty?.bankAccountNumberLast4 ? 'Saved account ••••' + editingParty.bankAccountNumberLast4 + ' — leave blank to keep' : 'Enter account number'} className="mt-1 w-full rounded-lg border bg-white px-3 py-2" /></label>
+              <label className="block text-sm">Account number<input inputMode="numeric" autoComplete="off" value={partyForm.bankAccountNumber} onChange={(e) => updateBankField('bankAccountNumber', e.target.value.replace(/[^0-9]/g, '').slice(0, 24))} placeholder={editingParty?.bankAccountNumberLast4 ? 'Saved account ••••' + editingParty.bankAccountNumberLast4 + ' — leave blank to keep' : 'Enter account number'} className="mt-1 w-full rounded-lg border bg-white px-3 py-2" /></label>
               <label className="block text-sm">IFSC<input maxLength="11" value={partyForm.bankIfsc} onChange={(e) => updateBankField('bankIfsc', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11))} placeholder="e.g. HDFC0001234" className="mt-1 w-full rounded-lg border bg-white px-3 py-2 uppercase" /></label>
               <label className="block text-sm">Branch<input value={partyForm.bankBranch} onChange={(e) => updateBankField('bankBranch', e.target.value)} className="mt-1 w-full rounded-lg border bg-white px-3 py-2" /></label>
             </div>
