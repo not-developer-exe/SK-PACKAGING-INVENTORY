@@ -509,6 +509,20 @@ exports.updateJob = async (req, res) => {
       if (stage === 'stitching' && (body.stitchingOutputQty !== undefined || body.stitchingRejectedQty !== undefined)) {
         if (Number(job.stitchingOutputQty) + Number(job.stitchingRejectedQty) !== Number(job.rsOutputQty)) throw fail('Stitched good output plus rejects must equal RS output.', 400);
       }
+      if (stage === 'stitching') {
+        if (job.status !== 'stitched' || !job.finishedBoxId) throw fail('Only completed Stitching jobs can be edited.');
+        const finishedMetadata = await FinishedBox.findOne({ _id: job.finishedBoxId, ...companyFilter(req) }).session(session);
+        if (!finishedMetadata || finishedMetadata.status !== 'available' || Number(finishedMetadata.quantityAvailable) !== Number(finishedMetadata.quantityProduced)) {
+          throw fail('Finished Goods have changed or been dispatched. Stitching details cannot be edited.');
+        }
+        const dispatch = await Dispatch.findOne({ 'boxes.boxId': finishedMetadata._id }).session(session);
+        if (dispatch) throw fail('A Dispatch challan references this Finished Goods batch. Resolve it before editing Stitching.');
+        finishedMetadata.manufacturedAt = job.stitchingDate;
+        finishedMetadata.stitchingDate = job.stitchingDate;
+        finishedMetadata.stitchingOperator = job.stitchingOperator;
+        finishedMetadata.stitchingMachine = job.stitchingMachine;
+        await finishedMetadata.save({ session });
+      }
       await job.save({ session });
       await writeAuditLog(req, {
         action: 'factory_job.edited', entityType: config.Model.modelName, entityId: job._id, entityLabel: job.batchNumber || job.runNumber,
