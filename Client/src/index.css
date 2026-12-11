@@ -49,3 +49,89 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Responsive ERP workspace refinements */
+.erp-app-main {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+.erp-page-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.erp-page-content > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.erp-factory-nav {
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.erp-factory-nav::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  html, body, #root {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+  .erp-page-content {
+    width: 100%;
+    padding-bottom: .25rem;
+  }
+  .erp-page-content .overflow-x-auto {
+    max-width: 100%;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  .erp-page-content table {
+    max-width: 100%;
+  }
+  .erp-page-content :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
+  }
+  .erp-page-content :is(.min-w-56, .min-w-48, .min-w-64) {
+    min-width: 0;
+    width: 100%;
+  }
+  .erp-page-content form > :is(div, section).rounded-2xl[class*="p-6"] {
+    padding: 1rem;
+  }
+  .erp-page-content .erp-mobile-stack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .erp-factory-nav {
+    margin-inline: -.125rem;
+    border-radius: .875rem;
+    scroll-padding-inline: .5rem;
+    scroll-snap-type: x proximity;
+  }
+  .erp-factory-nav a {
+    min-height: 40px;
+    padding-inline: .75rem;
+    scroll-snap-align: start;
+  }
+  .erp-app-main {
+    padding-inline: 12px;
+    padding-top: 14px;
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  }
+  .erp-page-content :is(button, a) {
+    touch-action: manipulation;
+  }
+}
+
+@media (max-width: 380px) {
+  .erp-app-main {
+    padding-inline: 10px;
+  }
+  .erp-page-content .rounded-2xl,
+  .erp-page-content .rounded-xl {
+    scroll-margin-inline: 10px;
+  }
+}
