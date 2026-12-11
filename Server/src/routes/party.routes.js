@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const {
   getParties,
+  getBankDetails,
   createParty,
   updateParty,
   deleteParty,
@@ -19,6 +20,7 @@ router.use(protect);
 router.get('/', requirePermission('parties.view'), getParties);
 router.get('/archived', requireRole('admin'), getArchivedParties);
 router.post('/', requirePermission('parties.create'), createParty);
+router.get('/:id/bank-details', requireRole('admin'), getBankDetails);
 router.patch('/:id/restore', requireRole('admin'), restoreParty);
 router.patch('/:id', requirePermission('parties.edit'), updateParty);
 router.delete('/:id', requireRole('admin'), deleteParty);
