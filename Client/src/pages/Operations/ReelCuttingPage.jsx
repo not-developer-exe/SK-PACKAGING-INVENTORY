@@ -30,12 +30,33 @@ export default function ReelCuttingPage() {
   const totalInput = form.inputs.reduce((sum, line) => sum + Number(line.weightConsumedKg || 0), 0);
   const balance = totalInput - Number(form.outputWeightKg || 0) - Number(form.recoverableWasteKg || 0);
   const submit = async e => {
-    e.preventDefault(); setBusy(true); setError(''); setSuccess('');
+    e.preventDefault();
+    if (busy) return;
+    setError(''); setSuccess('');
+    const lengthInches = Number(form.lengthInches);
+    const widthInches = Number(form.widthInches);
+    const sheetCount = Number(form.sheetCount);
+    const outputWeightKg = Number(form.outputWeightKg);
+    const recoverableWasteKg = Number(form.recoverableWasteKg || 0);
+    if (!form.cutDate) { setError('Select the cutting date.'); return; }
+    if (![lengthInches, widthInches, outputWeightKg].every(value => Number.isFinite(value) && value > 0) || !Number.isInteger(sheetCount) || sheetCount < 1) {
+      setError('Sheet dimensions and good output weight must be positive, and sheet quantity must be a whole number.'); return;
+    }
+    if (!Number.isFinite(recoverableWasteKg) || recoverableWasteKg < 0) { setError('Recoverable scrap cannot be negative or invalid.'); return; }
+    if (!form.inputs.length || form.inputs.length > 10 || form.inputs.some(line => !line.reelId || !Number.isFinite(Number(line.weightConsumedKg)) || Number(line.weightConsumedKg) <= 0)) {
+      setError('Select a stock lot and enter a positive issued weight for every source row.'); return;
+    }
+    const selectedIds = form.inputs.map(line => line.sourceType + ':' + line.reelId);
+    if (new Set(selectedIds).size !== selectedIds.length) { setError('A source lot can only be selected once.'); return; }
+    if (balance < -0.000001 || totalInput <= 0) { setError('Total input weight must cover good sheets plus recoverable scrap.'); return; }
+    setBusy(true);
     try {
       await axiosClient.post('/reel-cutting', {
         ...form,
+        lengthInches, widthInches, sheetCount, outputWeightKg, recoverableWasteKg,
         inputs: form.inputs.map(line => ({
           ...line,
+          weightConsumedKg: Number(line.weightConsumedKg),
           reelId: line.sourceType === 'reel' ? line.reelId : undefined,
           tukdeId: line.sourceType === 'tukde' ? line.reelId : undefined
         }))
