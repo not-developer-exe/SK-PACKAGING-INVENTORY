@@ -30,6 +30,10 @@ const pastingRunSchema = new mongoose.Schema({
   unitCostPerKg: { type: mongoose.Schema.Types.Decimal128, required: true },
   outputSheetId: { type: mongoose.Schema.Types.ObjectId, ref: 'CorrugatedSheet' },
   notes: { type: String, trim: true, maxlength: 500 },
+  status: { type: String, enum: ['completed', 'voided'], default: 'completed', index: true },
+  voidedAt: { type: Date },
+  voidReason: { type: String, trim: true, maxlength: 500 },
+  voidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true });
 pastingRunSchema.index({ runDate: -1 });

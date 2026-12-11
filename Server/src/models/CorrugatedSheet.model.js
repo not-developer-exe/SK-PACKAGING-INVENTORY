@@ -17,7 +17,7 @@ const corrugatedSheetSchema = new mongoose.Schema({
   unitCostPerKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   costingStatus: { type: String, enum: ['available', 'unavailable'], default: 'unavailable' },
   
-  status: { type: String, enum: ['available', 'consumed'], default: 'available' }
+  status: { type: String, enum: ['available', 'consumed', 'voided'], default: 'available' }
 }, { timestamps: true });
 
 corrugatedSheetSchema.plugin(companyScopePlugin);

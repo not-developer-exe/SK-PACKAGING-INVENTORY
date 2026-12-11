@@ -4,6 +4,7 @@ import SearchableSelect from '../../components/SearchableSelect';
 import { pastingService } from '../../services/pastingService';
 import { conversionService } from '../../services/conversionService';
 import { printingService } from '../../services/printingService';
+import FactoryJobActions from '../../components/FactoryJobActions';
 import { Loader2, Layers, RefreshCw } from 'lucide-react';
 
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10); };
@@ -105,6 +106,6 @@ export default function SheetPastingPage() {
       <div className="md:col-span-3 rounded-lg bg-blue-50 p-3 text-xs text-blue-800">This operation currently creates 3-ply constructed stock only. 5-ply and 7-ply recipes will be enabled once their exact layer arrangements are confirmed. Actual consumed kg is allocated from each batch's remaining weight proportionally by sheets issued.</div>
       <div className="md:col-span-3"><button disabled={saving} className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><Layers size={16} className="mr-2 inline"/>{saving?'Saving…':'Record pasting production'}</button></div>
     </form>
-    <section className="rounded-2xl border bg-white p-5"><h2 className="mb-3 font-semibold text-slate-900">Recent pasting runs</h2><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b text-xs uppercase text-slate-500"><tr><th className="py-2">Run</th><th>Date</th><th>Worker</th><th>Output sheets</th><th>Weight</th><th>Material cost</th></tr></thead><tbody>{runs.map(r=><tr key={r._id} className="border-b last:border-0"><td className="py-2">{r.runNumber}</td><td>{new Date(r.runDate).toLocaleDateString('en-IN')}</td><td>{r.operatorName}</td><td>{r.outputSheetCount}</td><td>{kg(r.outputWeightKg).toFixed(2)} kg</td><td>₹{kg(r.materialCost).toFixed(2)}</td></tr>)}{!runs.length&&<tr><td colSpan="6" className="py-4 text-center text-slate-400">No pasting runs recorded</td></tr>}</tbody></table></div></section>
+    <section className="rounded-2xl border bg-white p-5"><h2 className="mb-3 font-semibold text-slate-900">Recent pasting runs</h2><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b text-xs uppercase text-slate-500"><tr><th className="py-2">Run</th><th>Date</th><th>Worker</th><th>Output sheets</th><th>Weight</th><th>Material cost</th><th>Actions</th></tr></thead><tbody>{runs.map(r=><tr key={r._id} className="border-b last:border-0"><td className="py-2">{r.runNumber}</td><td>{new Date(r.runDate).toLocaleDateString('en-IN')}</td><td>{r.operatorName}</td><td>{r.outputSheetCount}</td><td>{kg(r.outputWeightKg).toFixed(2)} kg</td><td>₹{kg(r.materialCost).toFixed(2)}</td><td><FactoryJobActions stage="pasting" job={r} label={r.runNumber} onChanged={refresh} compact/></td></tr>)}{!runs.length&&<tr><td colSpan="7" className="py-4 text-center text-slate-400">No pasting runs recorded</td></tr>}</tbody></table></div></section>
   </div>;
 }

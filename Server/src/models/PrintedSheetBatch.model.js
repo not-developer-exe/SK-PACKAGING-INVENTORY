@@ -23,7 +23,10 @@ const printedSheetBatchSchema = new mongoose.Schema({
   totalMaterialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   unitCostPerKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   notes: { type: String, trim: true, maxlength: 1000, default: '' },
-  status: { type: String, enum: ['available', 'partial', 'consumed'], default: 'available' },
+  status: { type: String, enum: ['available', 'partial', 'consumed', 'voided'], default: 'available' },
+  voidedAt: { type: Date },
+  voidReason: { type: String, trim: true, maxlength: 500 },
+  voidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true });
 

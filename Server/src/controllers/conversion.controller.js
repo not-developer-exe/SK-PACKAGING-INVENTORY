@@ -336,9 +336,11 @@ exports.getFinishedGoods = async (req, res) => {
       if (!mongoose.isValidObjectId(req.query.customerId)) return res.status(400).json({ message: 'Invalid customer ID.' });
       filter.customerId = req.query.customerId;
     }
+    filter.status = { $ne: 'voided' };
     const finishedGoods = await FinishedBox.find(filter)
       .populate('customerId', 'name')
       .populate('sourceSheetId', 'ply lengthInches widthInches')
+      .populate('factoryBatchId', 'batchNumber rotaryDate rotaryOperator rotaryMachine quantityAtRotary rsDate rsOperator rsMachine rsInputQty rsOutputQty rsRejectedQty rsNotes stitchingDate stitchingOperator stitchingMachine stitchingInputQty stitchingOutputQty stitchingRejectedQty stitchingNotes status')
       .sort({ manufacturedAt: -1, createdAt: -1 })
       .limit(1000)
       .lean();

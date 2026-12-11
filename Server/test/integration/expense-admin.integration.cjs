@@ -1103,4 +1103,105 @@ test('reel-to-sheet batches can be printed and consumed by in-house pasting', as
   assert.equal(depletedPrintedBatch.remainingSheets, 0);
   assert.equal(depletedPrintedBatch.status, 'consumed');
   assert.equal((await CorrugatedSheet.findById(twoPlySheet._id)).sheetCount, 0);
+
+  const reversePasting = await api('/api/factory-jobs/pasting/' + pastingResponse.data.run._id, {
+    method: 'DELETE',
+    body: { reason: 'The pasted sheet count was entered against the wrong production slip.' }
+  });
+  assert.equal(reversePasting.status, 200);
+  const restoredTwoPly = await CorrugatedSheet.findById(twoPlySheet._id);
+  assert.equal(restoredTwoPly.sheetCount, 50);
+  assert.equal(Number(restoredTwoPly.totalWeightKg.toString()), 50);
+  const restoredPrinted = await PrintedSheetBatch.findById(printedBatch._id);
+  assert.equal(restoredPrinted.remainingSheets, 50);
+  assert.equal(restoredPrinted.status, 'available');
+
+  const reversePrinting = await api('/api/factory-jobs/printing/' + printedBatch._id, {
+    method: 'DELETE',
+    body: { reason: 'The artwork run was recorded on the wrong cut-sheet batch.' }
+  });
+  assert.equal(reversePrinting.status, 200);
+  assert.equal((await PrintedSheetBatch.findById(printedBatch._id)).status, 'voided');
+  const restoredCutBatch = await CutSheetBatch.findById(cutBatch._id);
+  assert.equal(restoredCutBatch.remainingSheets, 50);
+  assert.equal(Number(restoredCutBatch.remainingWeightKg.toString()), 20);
+
+  const reverseCutting = await api('/api/factory-jobs/cutting/' + cutBatch._id, {
+    method: 'DELETE',
+    body: { reason: 'The original reel-to-sheet entry was created for the wrong order.' }
+  });
+  assert.equal(reverseCutting.status, 200);
+  assert.equal((await CutSheetBatch.findById(cutBatch._id)).status, 'reversed');
+});
+
+
+test('factory jobs support audited edits and guarded stage reversals', async () => {
+  const sheet = await CorrugatedSheet.create({
+    ply: 3, lengthInches: 36, widthInches: 24, sheetCount: 10,
+    totalWeightKg: mongoose.Types.Decimal128.fromString('12'),
+    unitCostPerKg: mongoose.Types.Decimal128.fromString('50'),
+    costingStatus: 'available', status: 'available'
+  });
+  const batch = await BoxProductionBatch.create({
+    batchNumber: 'WIP-CORRECTION-TEST-001',
+    customerId: party._id, itemName: 'Factory Correction Test Box', ply: 3,
+    dimensions: { length: 12, width: 10, height: 8 }, sourceSheetId: sheet._id,
+    quantityAtRotary: 10, rotaryDate: new Date('2026-10-20T00:00:00+05:30'),
+    rotaryOperator: 'Original Rotary Operator', rotaryMachine: 'Rotary Test Line',
+    status: 'rs_pending', costingStatus: 'unavailable'
+  });
+
+  const rotaryEdit = await api('/api/factory-jobs/rotary/' + batch._id, {
+    method: 'PATCH',
+    body: { date: '2026-10-21', rotaryOperator: 'Corrected Rotary Operator', reason: 'Correcting the operator and production date from the signed shift register.' }
+  });
+  assert.equal(rotaryEdit.status, 200);
+  assert.equal(rotaryEdit.data.job.rotaryOperator, 'Corrected Rotary Operator');
+
+  const firstRs = await api('/api/factory-stages/' + batch._id + '/rs', {
+    method: 'POST',
+    body: { processDate: '2026-10-22', operatorName: 'RS Operator', machineName: 'RS Line', outputQuantity: 9, rejectedQuantity: 1 }
+  });
+  assert.equal(firstRs.status, 200);
+  const rsCorrection = await api('/api/factory-jobs/rs/' + batch._id, {
+    method: 'PATCH',
+    body: { rsOutputQty: 9, rsRejectedQty: 1, rsOperator: 'Corrected RS Operator', date: '2026-10-23', reason: 'Correcting the RS operator name against the paper production slip.' }
+  });
+  assert.equal(rsCorrection.status, 200);
+  assert.equal(rsCorrection.data.job.rsOperator, 'Corrected RS Operator');
+
+  const reverseRs = await api('/api/factory-jobs/rs/' + batch._id, {
+    method: 'DELETE', body: { reason: 'The RS entry was made against the wrong batch and must be re-entered.' }
+  });
+  assert.equal(reverseRs.status, 200);
+  assert.equal((await BoxProductionBatch.findById(batch._id)).status, 'rs_pending');
+
+  const secondRs = await api('/api/factory-stages/' + batch._id + '/rs', {
+    method: 'POST',
+    body: { processDate: '2026-10-23', operatorName: 'RS Operator', machineName: 'RS Line', outputQuantity: 9, rejectedQuantity: 1 }
+  });
+  assert.equal(secondRs.status, 200);
+  const stitching = await api('/api/factory-stages/' + batch._id + '/stitching', {
+    method: 'POST',
+    body: { processDate: '2026-10-24', operatorName: 'Stitching Operator', machineName: 'Stitch Line', outputQuantity: 8, rejectedQuantity: 1 }
+  });
+  assert.equal(stitching.status, 201);
+  const finished = await FinishedBox.findById(stitching.data.finished._id);
+  assert.equal(finished.quantityProduced, 8);
+
+  const stitchingEdit = await api('/api/factory-jobs/stitching/' + batch._id, {
+    method: 'PATCH',
+    body: { stitchingOutputQty: 7, stitchingRejectedQty: 2, stitchingOperator: 'Corrected Stitching Operator', reason: 'Correcting final good and rejected counts from the stitching register.' }
+  });
+  assert.equal(stitchingEdit.status, 200);
+  const correctedFinished = await FinishedBox.findById(finished._id);
+  assert.equal(correctedFinished.quantityProduced, 7);
+  assert.equal(correctedFinished.quantityAvailable, 7);
+
+  const reverseStitching = await api('/api/factory-jobs/stitching/' + batch._id, {
+    method: 'DELETE', body: { reason: 'This finished batch was entered against an incorrect stitching slip.' }
+  });
+  assert.equal(reverseStitching.status, 200);
+  assert.equal((await FinishedBox.findById(finished._id)).status, 'voided');
+  assert.equal((await BoxProductionBatch.findById(batch._id)).status, 'stitching_pending');
 });

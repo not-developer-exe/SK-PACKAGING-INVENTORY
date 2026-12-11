@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import axiosClient from '../../api/axiosClient';
+import FactoryJobActions from '../../components/FactoryJobActions';
 import { CheckCircle2, ClipboardList, Loader2, RefreshCw, Scissors } from 'lucide-react';
 
 const today = () => {
@@ -12,6 +13,7 @@ const isRs = stage => stage === 'rs';
 export default function FactoryStagePage({ stage = 'rs' }) {
   const rsStage = isRs(stage);
   const [batches, setBatches] = useState([]);
+  const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -27,8 +29,13 @@ export default function FactoryStagePage({ stage = 'rs' }) {
     setLoading(true);
     setError('');
     try {
-      const { data } = await axiosClient.get(rsStage ? '/factory-stages/rs/ready' : '/factory-stages/stitching/ready');
+      const [queueResponse, historyResponse] = await Promise.all([
+        axiosClient.get(rsStage ? '/factory-stages/rs/ready' : '/factory-stages/stitching/ready'),
+        axiosClient.get('/factory-jobs/history')
+      ]);
+      const data = queueResponse.data;
       setBatches(data.batches || []);
+      setHistory(historyResponse.data.batches || []);
       setForm(current => ({
         ...current,
         batchId: (data.batches || []).some(row => row._id === current.batchId) ? current.batchId : ''
@@ -130,5 +137,22 @@ export default function FactoryStagePage({ stage = 'rs' }) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><p className="text-xs text-slate-500">{rsStage ? 'Accepted RS output advances to Stitching.' : 'Accepted stitched output creates the Finished Goods batch.'}</p><button disabled={saving || !selected || !balanced} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><CheckCircle2 size={16}/>{saving ? 'Saving…' : rsStage ? 'Complete RS' : 'Complete stitching'}</button></div>
     </form>
     <section className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="mb-3 font-semibold text-slate-900">Pending queue</h2><div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left text-sm"><thead className="border-b text-xs uppercase text-slate-500"><tr><th className="py-2">Batch</th><th>Customer</th><th>Product</th><th>Input</th><th>Date</th></tr></thead><tbody>{batches.map(row => <tr key={row._id} className="border-b last:border-0"><td className="py-2 font-semibold">{row.batchNumber}</td><td>{row.customerId?.name || '—'}</td><td>{row.itemName}</td><td>{qty(rsStage ? row.quantityAtRotary : row.rsOutputQty)}</td><td>{new Date(rsStage ? row.rotaryDate : row.rsDate).toLocaleDateString('en-IN')}</td></tr>)}{!batches.length && <tr><td colSpan="5" className="py-6 text-center text-sm text-slate-400">No batches are waiting at this stage.</td></tr>}</tbody></table></div></section>
+    <section className="rounded-2xl border border-slate-200 bg-white p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div><h2 className="font-semibold text-slate-900">Factory job register</h2><p className="mt-1 text-xs text-slate-500">Correct or reverse Rotary, RS and Stitching entries from the full WIP history.</p></div>
+        <button type="button" onClick={load} disabled={loading || saving} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"><RefreshCw size={15}/> Refresh history</button>
+      </div>
+      <div className="overflow-x-auto"><table className="w-full min-w-[1050px] text-left text-sm">
+        <thead className="border-b bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-2">WIP batch</th><th className="p-2">Customer / item</th><th className="p-2">Rotary</th><th className="p-2">RS</th><th className="p-2">Stitching</th><th className="p-2">Status</th></tr></thead>
+        <tbody className="divide-y">{history.map(row => <tr key={row._id} className={row.status === 'voided' ? 'bg-slate-50 text-slate-400' : ''}>
+          <td className="p-2 font-semibold">{row.batchNumber}</td>
+          <td className="p-2"><div>{row.customerId?.name || '—'}</div><div className="text-xs text-slate-500">{row.itemName}</div></td>
+          <td className="p-2"><div className="mb-1 text-xs text-slate-500">{new Date(row.rotaryDate).toLocaleDateString('en-IN')} · {qty(row.quantityAtRotary)} blanks</div><FactoryJobActions stage="rotary" job={row} label={row.batchNumber + ' · Rotary'} onChanged={load} compact/></td>
+          <td className="p-2">{row.rsDate ? <><div className="mb-1 text-xs text-slate-500">{new Date(row.rsDate).toLocaleDateString('en-IN')} · {qty(row.rsOutputQty)} good</div><FactoryJobActions stage="rs" job={row} label={row.batchNumber + ' · RS'} onChanged={load} compact/></> : <span className="text-xs text-slate-400">Not recorded</span>}</td>
+          <td className="p-2">{row.stitchingDate ? <><div className="mb-1 text-xs text-slate-500">{new Date(row.stitchingDate).toLocaleDateString('en-IN')} · {qty(row.stitchingOutputQty)} good</div><FactoryJobActions stage="stitching" job={row} label={row.batchNumber + ' · Stitching'} onChanged={load} compact/></> : <span className="text-xs text-slate-400">Not recorded</span>}</td>
+          <td className="p-2"><span className={'rounded-full px-2 py-1 text-xs font-semibold ' + (row.status === 'stitched' ? 'bg-emerald-50 text-emerald-700' : row.status === 'voided' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700')}>{row.status === 'rs_pending' ? 'Awaiting RS' : row.status === 'stitching_pending' ? 'Awaiting stitching' : row.status === 'stitched' ? 'Stitched' : 'Voided'}</span></td>
+        </tr>)}{!history.length && <tr><td colSpan="6" className="py-6 text-center text-sm text-slate-400">No factory WIP jobs recorded yet.</td></tr>}</tbody>
+      </table></div>
+    </section>
   </div>;
 }
