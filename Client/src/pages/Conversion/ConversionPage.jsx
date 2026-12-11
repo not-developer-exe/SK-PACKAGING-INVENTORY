@@ -35,6 +35,8 @@ export default function ConversionPage() {
   const [itemName, setItemName] = useState('');
   const [dimensions, setDimensions] = useState({ length: '', width: '', height: '' });
   const [boxesProduced, setBoxesProduced] = useState('');
+  const [rotaryOperator, setRotaryOperator] = useState('');
+  const [rotaryMachine, setRotaryMachine] = useState('');
 
   const fetchData = async (dateParams = {}) => {
     try {
@@ -90,11 +92,13 @@ export default function ConversionPage() {
           height: Number(dimensions.height)
         },
         boxesProduced: Number(boxesProduced),
+        rotaryOperator,
+        rotaryMachine,
         rawMaterialConsumptions: rawMaterialConsumptions.filter(x => x.materialId && Number(x.quantity) > 0).map(x => ({ materialId: x.materialId, quantity: Number(x.quantity) })),
         conversionCharges: { labourCost: Number(labourCost || 0), otherCost: Number(otherConversionCost || 0) }
       });
 
-      setSuccess(res.bomVariance ? `Batch ${res.batchNumber} created. Material variance: ${res.bomVariance.weightVarianceKg >= 0 ? '+' : ''}${res.bomVariance.weightVarianceKg.toFixed(2)} kg (${res.bomVariance.weightVariancePercent}%).` : `Success! Batch ${res.batchNumber} created with ${boxesProduced} boxes.`);
+      setSuccess(`Rotary completed. WIP batch ${res.batchNumber} created for ${boxesProduced} box blanks and moved to the RS queue. Finished Goods will be created only after stitching.`);
       
       // Reset form
       setSheetId('');
@@ -105,6 +109,8 @@ export default function ConversionPage() {
       setItemName('');
       setDimensions({ length: '', width: '', height: '' });
       setBoxesProduced('');
+      setRotaryOperator('');
+      setRotaryMachine('');
       setRawMaterialConsumptions([]);
       setLabourCost('');
       setOtherConversionCost('');
@@ -122,8 +128,8 @@ export default function ConversionPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Box Conversion (Finishing)</h1>
-        <p className="mt-1 text-sm text-slate-500">Convert WIP corrugated sheets into finished boxes ready for dispatch.</p>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Rotary</h1>
+        <p className="mt-1 text-sm text-slate-500">Convert pasted board sheets into box blanks. This creates factory WIP for RS—not Finished Goods.</p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
@@ -151,10 +157,10 @@ export default function ConversionPage() {
           </div>
         </div>
 
-        {/* Finished Box Details */}
+        {/* Box blank details */}
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/30 p-6">
           <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-emerald-900">
-            <Package size={20} /> Finished Product
+            <Package size={20} /> Box blank specification
           </h2>
           <div className="mb-4">
             <label className="mb-1 block text-sm font-medium text-slate-700">Link to production job (optional)</label>
@@ -173,7 +179,7 @@ export default function ConversionPage() {
               <option value="">No production job linked</option>
               {productionPlans.filter(plan => ['planned', 'in_progress'].includes(plan.status)).map(plan => <option key={plan._id} value={plan._id}>{plan.planNumber} · {plan.customerId?.name || 'Customer'} · {plan.itemName} · {plan.completedBoxes}/{plan.plannedBoxes} boxes remaining</option>)}
             </select>
-            <p className="mt-1 text-xs text-slate-500">When linked, this conversion updates the job progress and cannot exceed its remaining planned quantity.</p>
+            <p className="mt-1 text-xs text-slate-500">The job quantity is reserved at Rotary and marked complete only after accepted stitched boxes enter Finished Goods.</p>
           </div>
           <div className="mb-4">
             <label className="mb-1 block text-sm font-medium text-slate-700">Load saved product specification / BOM (optional)</label>
@@ -230,9 +236,10 @@ export default function ConversionPage() {
             </div>
           </div>
 
-          <div className="mt-4 border-t border-emerald-200/50 pt-4">
-            <label className="mb-1 block text-sm font-medium text-slate-700">Total Boxes Produced *</label>
-            <input type="number" min="1" required value={boxesProduced} onChange={e => setBoxesProduced(e.target.value)} placeholder="e.g. 1500" className="w-full sm:w-1/3 rounded-xl border border-emerald-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-400" />
+          <div className="mt-4 grid grid-cols-1 gap-4 border-t border-emerald-200/50 pt-4 sm:grid-cols-3">
+            <div><label className="mb-1 block text-sm font-medium text-slate-700">Boxes through Rotary *</label><input type="number" min="1" required value={boxesProduced} onChange={e => setBoxesProduced(e.target.value)} placeholder="e.g. 1500" className="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-400" /></div>
+            <div><label className="mb-1 block text-sm font-medium text-slate-700">Rotary operator *</label><input type="text" required maxLength={100} value={rotaryOperator} onChange={e => setRotaryOperator(e.target.value)} placeholder="Operator name" className="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-400" /></div>
+            <div><label className="mb-1 block text-sm font-medium text-slate-700">Rotary machine / line</label><input type="text" maxLength={100} value={rotaryMachine} onChange={e => setRotaryMachine(e.target.value)} placeholder="Optional" className="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-400" /></div>
           </div>
         </div>
 
