@@ -311,7 +311,7 @@ exports.recordConversion = async (req, res) => {
 
 exports.getAvailableSheets = async (req, res) => {
   try {
-    const sheets = await CorrugatedSheet.find({ status: 'available', sheetCount: { $gt: 0 } })
+    const sheets = await CorrugatedSheet.find({ status: 'available', sheetCount: { $gt: 0 }, ply: { $gt: 2 } })
       .populate('productionRunId', 'runDate runNumber')
       .sort({ createdAt: 1 })
       .lean();
