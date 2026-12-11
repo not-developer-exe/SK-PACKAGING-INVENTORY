@@ -43,7 +43,6 @@ export default function StockInwardPage() {
       setReceipts(recData || []);
       setSuppliers(supData || []);
       setDuplexBatches((batches || []).filter(batch => batch.materialType === 'duplex'));
-      setSupplierId(current => current || supData?.[0]?._id || '');
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Unable to load stock inward data.');
     } finally {
@@ -289,7 +288,7 @@ export default function StockInwardPage() {
             {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
             {mode === 'reel' ? <form onSubmit={submitReel} className="space-y-5">
               <div className="grid gap-3 sm:grid-cols-3">
-                <div><label className={label}>Supplier *</label><select required value={supplierId} onChange={event => setSupplierId(event.target.value)} className={field}><option value="">Select supplier</option>{suppliers.map(supplier => <option key={supplier._id} value={supplier._id}>{supplier.name}</option>)}</select></div>
+                <div><label className={label}>Supplier *</label><select required value={supplierId} onChange={event => setSupplierId(event.target.value)} className={field}><option value="">Select supplier</option>{suppliers.map(supplier => <option key={supplier._id} value={supplier._id}>{supplier.name}</option>)}</select>{!suppliers.length && <p className="mt-1 text-xs text-amber-700">Add a supplier in Party Master before receiving reel stock.</p>}</div>
                 <div><label className={label}>Invoice reference *</label><input required value={invoiceReference} onChange={event => setInvoiceReference(event.target.value)} placeholder="Supplier invoice number" className={field}/></div>
                 <div><label className={label}>Receipt date *</label><input required type="date" value={receiptDate} onChange={event => setReceiptDate(event.target.value)} className={field}/></div>
               </div>
