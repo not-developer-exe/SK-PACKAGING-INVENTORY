@@ -18,6 +18,7 @@ const ReelUnit = require('../../src/models/ReelUnit.model');
 const ProductionRun = require('../../src/models/ProductionRun.model');
 const CorrugatedSheet = require('../../src/models/CorrugatedSheet.model');
 const CutSheetBatch = require('../../src/models/CutSheetBatch.model');
+const PrintedSheetBatch = require('../../src/models/PrintedSheetBatch.model');
 const FinishedBox = require('../../src/models/FinishedBox.model');
 const BoxProductionBatch = require('../../src/models/BoxProductionBatch.model');
 const StockMovement = require('../../src/models/StockMovement.model');
@@ -1062,8 +1063,8 @@ test('reel-to-sheet batches can be printed and consumed by in-house pasting', as
   });
   assert.equal(printResponse.status, 201);
   assert.equal(printResponse.data.batch.status, 'available');
-  assert.equal(Number(printResponse.data.batch.unitCostPerKg.toString()), 55);
-  const printedBatch = printResponse.data.batch;
+  const printedBatch = await PrintedSheetBatch.findById(printResponse.data.batch._id);
+  assert.equal(Number(printedBatch.unitCostPerKg.toString()), 55);
   const exhaustedCutBatch = await CutSheetBatch.findById(cutBatch._id);
   assert.equal(exhaustedCutBatch.remainingSheets, 0);
   assert.equal(exhaustedCutBatch.status, 'consumed');
@@ -1097,7 +1098,7 @@ test('reel-to-sheet batches can be printed and consumed by in-house pasting', as
   assert.equal(pastingResponse.status, 201);
   assert.equal(pastingResponse.data.outputSheet.ply, 3);
   assert.equal(pastingResponse.data.outputSheet.sheetCount, 50);
-  const depletedPrintedBatch = await require('../../src/models/PrintedSheetBatch.model').findById(printedBatch._id);
+  const depletedPrintedBatch = await PrintedSheetBatch.findById(printedBatch._id);
   assert.equal(depletedPrintedBatch.remainingSheets, 0);
   assert.equal(depletedPrintedBatch.status, 'consumed');
   assert.equal((await CorrugatedSheet.findById(twoPlySheet._id)).sheetCount, 0);
