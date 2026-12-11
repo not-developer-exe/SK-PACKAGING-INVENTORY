@@ -98,9 +98,20 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
     -webkit-overflow-scrolling: touch;
     white-space: nowrap;
   }
-  .erp-page-content :is(div, label)[class*="min-w-["] {
+  .erp-page-content :is(div, label)[class*="min-w-"] {
     min-width: 0;
     max-width: 100%;
+  }
+  .erp-page-content button,
+  .erp-page-content a {
+    touch-action: manipulation;
+  }
+
+  .erp-page-content :is(.flex, .inline-flex) {
+    min-width: 0;
+  }
+  .erp-page-content button {
+    min-height: 40px;
   }
   .erp-page-content :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
     min-width: 0;
