@@ -31,7 +31,6 @@ const fieldSets = {
     { key: 'date', label: 'Rotary date', type: 'date', dateField: 'rotaryDate' },
     { key: 'rotaryOperator', label: 'Operator', type: 'text', maxLength: 100 },
     { key: 'rotaryMachine', label: 'Machine / line', type: 'text', maxLength: 100 },
-    { key: 'quantityAtRotary', label: 'Box blanks through Rotary', type: 'number', min: 1, step: 1 }
   ],
   rs: [
     { key: 'date', label: 'RS date', type: 'date', dateField: 'rsDate' },
