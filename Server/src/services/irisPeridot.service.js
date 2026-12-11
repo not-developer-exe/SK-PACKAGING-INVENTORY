@@ -161,7 +161,7 @@ function normalizeBankVerificationPayload(payload) {
     verification.isValid === true ||
     verification.accountExists === true ||
     verification.nameMatch === true ||
-    ['verified', 'valid', 'success', 'successful', 'active', 'matched', 'match'].includes(normalizedStatus);
+    ['verified', 'valid', 'matched', 'match'].includes(normalizedStatus);
 
   return {
     verified,
