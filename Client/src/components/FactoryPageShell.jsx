@@ -3,16 +3,19 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   ArrowLeft, Factory, Layers, Scissors, Printer, PackageCheck, Truck,
-  Recycle, ClipboardList, LayoutGrid
+  Recycle, ClipboardList, LayoutGrid, Workflow, Wrench
 } from 'lucide-react';
 
 const factoryTabs = [
   { label: 'Overview', path: '/factory', icon: LayoutGrid, permission: ['production.view', 'reelCutting.view', 'pasting.view', 'jobWork.view', 'conversion.view', 'dispatch.view', 'waste.view'] },
-  { label: 'Corrugation', path: '/operations/production', icon: Factory, permission: 'production.view' },
+  { label: '2-Ply Corrugation', path: '/operations/production', icon: Factory, permission: 'production.view' },
   { label: 'Reel → Sheet', path: '/operations/reel-cutting', icon: Scissors, permission: 'reelCutting.view' },
+  { label: 'Printing', path: '/operations/printing', icon: Printer, permission: 'reelCutting.view' },
   { label: 'Pasting', path: '/operations/pasting', icon: Layers, permission: 'pasting.view' },
+  { label: 'Rotary', path: '/operations/conversion', icon: Scissors, permission: 'conversion.view' },
+  { label: 'RS', path: '/operations/rs', icon: Workflow, permission: 'conversion.view' },
+  { label: 'Stitching', path: '/operations/stitching', icon: Wrench, permission: 'conversion.view' },
   { label: 'Outside Job Work', path: '/operations/job-work', icon: Printer, permission: 'jobWork.view' },
-  { label: 'Box Making', path: '/operations/conversion', icon: Scissors, permission: 'conversion.view' },
   { label: 'Finished Goods', path: '/operations/finished-goods', icon: PackageCheck, permission: ['conversion.view', 'dispatch.view'] },
   { label: 'Dispatch', path: '/operations/dispatch', icon: Truck, permission: 'dispatch.view' },
   { label: 'Scrap / Thak', path: '/operations/waste', icon: Recycle, permission: 'waste.view' },
