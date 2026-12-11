@@ -67,7 +67,7 @@ const axiosClient = {
   post: (path, body, config) => request('POST', path, body, config),
   put: (path, body, config) => request('PUT', path, body, config),
   patch: (path, body, config) => request('PATCH', path, body, config),
-  delete: (path, config) => request('DELETE', path, undefined, config)
+  delete: (path, config = {}) => request('DELETE', path, config.data, config)
 };
 
 export default axiosClient;
