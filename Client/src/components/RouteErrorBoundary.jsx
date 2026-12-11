@@ -7,7 +7,11 @@ const MODULE_NAMES = {
   '/admin/products': 'Product Specifications',
   '/operations/production-intelligence': 'Production Planning & Reports',
   '/operations/conversion': 'Conversion',
-  '/operations/dispatch': 'Box Dispatch'
+  '/operations/dispatch': 'Box Dispatch',
+  '/factory': 'Factory Work',
+  '/operations/printing': 'Printing',
+  '/operations/rs': 'RS',
+  '/operations/stitching': 'Stitching'
 };
 
 export default class RouteErrorBoundary extends React.Component {
