@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowDownRight, ArrowUpRight, MapPin, Phone, Receipt, Search, Trash2, UserPlus, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import axiosClient from '../../api/axiosClient';
@@ -38,6 +39,22 @@ export default function PartyMasterPage({ company = 'sk' }) {
   const [payment, setPayment] = useState({ amount: '', mode: 'NEFT', ref: '', date: toLocalDateInput() });
   const [showPurchaseBillModal, setShowPurchaseBillModal] = useState(false);
   const [purchaseBill, setPurchaseBill] = useState({ invoiceReference: '', amount: '', date: toLocalDateInput() });
+
+  // Render the party dialog at document level so ancestor transforms/overflow
+  // from animated page shells cannot offset or clip its fixed positioning.
+  useEffect(() => {
+    if (!showPartyModal) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setShowPartyModal(false);
+    };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showPartyModal]);
 
   const loadParties = async () => {
     setLoading(true);
@@ -457,9 +474,27 @@ export default function PartyMasterPage({ company = 'sk' }) {
         </div>)}</div> : <p className="text-sm text-slate-500">No archived parties.</p>}
       </section>}
 
-      {showPartyModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={() => setShowPartyModal(false)}>
-        <form onSubmit={saveParty} onClick={(e) => e.stopPropagation()} className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-          <div className="flex items-center justify-between"><h2 className="text-lg font-bold">{editingParty ? 'Edit party details' : 'Create party'}</h2><button type="button" onClick={() => setShowPartyModal(false)}><X size={19} /></button></div>
+      {showPartyModal && createPortal(<div
+        className="fixed inset-0 z-[1000] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-3 backdrop-blur-sm sm:p-6"
+        role="presentation"
+        onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setShowPartyModal(false); }}
+      >
+        <form
+          onSubmit={saveParty}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="party-modal-title"
+          className="my-auto flex max-h-[min(92dvh,900px)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
+            <div>
+              <h2 id="party-modal-title" className="text-lg font-bold text-slate-900">{editingParty ? 'Edit party details' : 'Create party'}</h2>
+              <p className="mt-0.5 text-xs text-slate-500">Customer and supplier master details</p>
+            </div>
+            <button type="button" aria-label="Close party form" onClick={() => setShowPartyModal(false)} className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"><X size={19} /></button>
+          </div>
+          <div className="erp-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
           <label className="block text-sm">Firm / display name<input required minLength="2" value={partyForm.name} onChange={(e) => setPartyForm({ ...partyForm, name: e.target.value })} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block text-sm">Type<select value={partyForm.type} onChange={(e) => setPartyForm({ ...partyForm, type: e.target.value })} className="mt-1 w-full rounded-lg border bg-white px-3 py-2"><option>Customer</option><option>Supplier</option><option>Both</option></select></label>
@@ -499,9 +534,13 @@ export default function PartyMasterPage({ company = 'sk' }) {
             {partyForm.bankVerificationStatus === 'failed' && <p className="text-xs text-amber-700">IRIS did not confirm the account. You can still save it as unverified and review it later.</p>}
           </section>
           {editingParty && <p className="text-xs text-slate-500">Opening balance is immutable after creation. Use a separately audited adjustment process for corrections.</p>}
-          <div className="flex justify-end gap-2"><button type="button" onClick={() => setShowPartyModal(false)} className="rounded-lg border px-4 py-2 text-sm">Cancel</button><button disabled={saving} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Saving...' : 'Save party'}</button></div>
+          </div>
+          <div className="flex shrink-0 justify-end gap-2 border-t border-slate-100 bg-white px-5 py-4 sm:px-6">
+            <button type="button" onClick={() => setShowPartyModal(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50">Cancel</button>
+            <button disabled={saving || gstinLoading || bankVerificationLoading} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50">{saving ? 'Saving...' : 'Save party'}</button>
+          </div>
         </form>
-      </div>}
+      </div>, document.body)}
 
       {showPaymentModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={() => setShowPaymentModal(false)}>
         <form onSubmit={recordPayment} onClick={(e) => e.stopPropagation()} className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl">
