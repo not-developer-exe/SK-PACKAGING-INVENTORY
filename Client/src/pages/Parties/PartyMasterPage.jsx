@@ -46,9 +46,7 @@ export default function PartyMasterPage({ company = 'sk' }) {
     if (!showPartyModal) return undefined;
     const previousOverflow = document.body.style.overflow;
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape' && !saving && !gstinLoading && !bankVerificationLoading) {
-        setShowPartyModal(false);
-      }
+      if (event.key === 'Escape') setShowPartyModal(false);
     };
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKeyDown);
@@ -56,7 +54,7 @@ export default function PartyMasterPage({ company = 'sk' }) {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [showPartyModal, saving, gstinLoading, bankVerificationLoading]);
+  }, [showPartyModal]);
 
   const loadParties = async () => {
     setLoading(true);
