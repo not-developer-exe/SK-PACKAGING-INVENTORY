@@ -18,6 +18,7 @@ const ReelUnit = require('../../src/models/ReelUnit.model');
 const ProductionRun = require('../../src/models/ProductionRun.model');
 const CorrugatedSheet = require('../../src/models/CorrugatedSheet.model');
 const FinishedBox = require('../../src/models/FinishedBox.model');
+const BoxProductionBatch = require('../../src/models/BoxProductionBatch.model');
 const StockMovement = require('../../src/models/StockMovement.model');
 const StockReconciliation = require('../../src/models/StockReconciliation.model');
 const connectDB = require('../../src/config/db');
@@ -625,6 +626,7 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
       itemName: 'Overdraw Test Box',
       dimensions: { length: 12, width: 10, height: 8 },
       boxesProduced: 1,
+      rotaryOperator: 'Rotary Integration',
       conversionDate: '2026-10-16'
     }
   });
@@ -640,11 +642,33 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
       itemName: 'Phase 2 Test Box',
       dimensions: { length: 12, width: 10, height: 8 },
       boxesProduced: 1000,
+      rotaryOperator: 'Rotary Integration',
+      rotaryMachine: 'Rotary Line 1',
       conversionDate: '2026-10-16'
     }
   });
   assert.equal(conversion.status, 201);
-  const finishedBox = await FinishedBox.findOne({ batchNumber: conversion.data.batchNumber });
+  const factoryBatch = await BoxProductionBatch.findOne({ batchNumber: conversion.data.batchNumber });
+  assert.ok(factoryBatch);
+  assert.equal(factoryBatch.status, 'rs_pending');
+  assert.equal(factoryBatch.quantityAtRotary, 1000);
+  assert.equal(await FinishedBox.countDocuments({ factoryBatchId: factoryBatch._id }), 0, 'Rotary must not create Finished Goods');
+
+  const rsResponse = await api('/api/factory-stages/' + String(factoryBatch._id) + '/rs', {
+    method: 'POST',
+    body: { processDate: '2026-10-16', operatorName: 'RS Integration', machineName: 'RS Line 1', outputQuantity: 1000, rejectedQuantity: 0 }
+  });
+  assert.equal(rsResponse.status, 200);
+  assert.equal(rsResponse.data.batch.status, 'stitching_pending');
+
+  const stitchingResponse = await api('/api/factory-stages/' + String(factoryBatch._id) + '/stitching', {
+    method: 'POST',
+    body: { processDate: '2026-10-16', operatorName: 'Stitching Integration', machineName: 'Stitching Line 1', outputQuantity: 1000, rejectedQuantity: 0 }
+  });
+  assert.equal(stitchingResponse.status, 201);
+  const finishedBox = await FinishedBox.findOne({ batchNumber: stitchingResponse.data.finished.batchNumber });
+  assert.ok(finishedBox);
+  assert.equal((await BoxProductionBatch.findById(factoryBatch._id)).status, 'stitched');
   const qualityApproval = await api('/api/dispatch/finished-goods/' + String(finishedBox._id) + '/quality', {
     method: 'PATCH',
     body: { qualityStatus: 'approved', qualityNotes: 'Integration test quality inspection passed.' }
