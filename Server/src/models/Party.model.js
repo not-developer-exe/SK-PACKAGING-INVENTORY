@@ -30,6 +30,18 @@ const partySchema = new mongoose.Schema({
   stateName: { type: String, trim: true },
   registrationStatus: { type: String, trim: true },
   stateCode: { type: String, trim: true, uppercase: true, match: /^(0[1-9]|[12][0-9]|3[0-8]|97|99)$/ },
+  bankAccountHolderName: { type: String, trim: true },
+  bankAccountNumberEncrypted: { type: String, select: false },
+  bankAccountNumberLast4: { type: String, trim: true },
+  bankIfsc: { type: String, trim: true, uppercase: true, match: /^[A-Z]{4}0[A-Z0-9]{6}$/ },
+  bankName: { type: String, trim: true },
+  bankBranch: { type: String, trim: true },
+  bankVerificationStatus: { type: String, enum: ['not_verified', 'pending', 'verified', 'failed'], default: 'not_verified' },
+  bankVerifiedAccountName: { type: String, trim: true },
+  bankVerificationReference: { type: String, trim: true },
+  bankVerificationMessage: { type: String, trim: true },
+  bankVerificationSource: { type: String, trim: true },
+  bankVerifiedAt: { type: Date },
   isActive: { type: Boolean, default: true },
   balance: { type: Number, default: 0 }, // Positive = They owe you. Negative = You owe them.
   ledger: [ledgerSchema]

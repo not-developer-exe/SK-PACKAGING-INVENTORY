@@ -6,7 +6,7 @@ import DateRangeFilter from '../../components/DateRangeFilter';
 import { toLocalDateInput } from '../../lib/date';
 import { useDialogs } from '../../context/DialogContext';
 
-const emptyForm = { name: '', type: 'Customer', phone: '', email: '', gstin: '', legalName: '', tradeName: '', registeredAddress: '', pincode: '', city: '', stateName: '', registrationStatus: '', stateCode: '', openingBalance: '0' };
+const emptyForm = { name: '', type: 'Customer', phone: '', email: '', gstin: '', legalName: '', tradeName: '', registeredAddress: '', pincode: '', city: '', stateName: '', registrationStatus: '', stateCode: '', bankAccountHolderName: '', bankAccountNumber: '', bankIfsc: '', bankName: '', bankBranch: '', bankVerificationToken: '', bankVerificationStatus: 'not_verified', openingBalance: '0' };
 const money = (value) => '₹' + Math.abs(Number(value || 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
 export default function PartyMasterPage({ company = 'sk' }) {
@@ -25,6 +25,9 @@ export default function PartyMasterPage({ company = 'sk' }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [gstinLoading, setGstinLoading] = useState(false);
+  const [bankVerificationLoading, setBankVerificationLoading] = useState(false);
+  const [revealedBankDetails, setRevealedBankDetails] = useState(null);
+  const [revealingBankDetails, setRevealingBankDetails] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [showPartyModal, setShowPartyModal] = useState(false);
@@ -89,6 +92,7 @@ export default function PartyMasterPage({ company = 'sk' }) {
 
   const openAdd = () => {
     setEditingParty(null);
+    setRevealedBankDetails(null);
     setPartyForm(emptyForm);
     setError('');
     setShowPartyModal(true);
@@ -96,7 +100,8 @@ export default function PartyMasterPage({ company = 'sk' }) {
 
   const openEdit = (party) => {
     setEditingParty(party);
-    setPartyForm({ name: party.name || '', type: party.type || 'Customer', phone: party.phone || '', email: party.email || '', gstin: party.gstin || '', legalName: party.legalName || '', tradeName: party.tradeName || '', registeredAddress: party.registeredAddress || '', pincode: party.pincode || '', city: party.city || '', stateName: party.stateName || '', registrationStatus: party.registrationStatus || '', stateCode: party.stateCode || '', openingBalance: '0' });
+    setRevealedBankDetails(null);
+    setPartyForm({ name: party.name || '', type: party.type || 'Customer', phone: party.phone || '', email: party.email || '', gstin: party.gstin || '', legalName: party.legalName || '', tradeName: party.tradeName || '', registeredAddress: party.registeredAddress || '', pincode: party.pincode || '', city: party.city || '', stateName: party.stateName || '', registrationStatus: party.registrationStatus || '', stateCode: party.stateCode || '', bankAccountHolderName: party.bankAccountHolderName || '', bankAccountNumber: '', bankIfsc: party.bankIfsc || '', bankName: party.bankName || '', bankBranch: party.bankBranch || '', bankVerificationToken: '', bankVerificationStatus: party.bankVerificationStatus || 'not_verified', openingBalance: '0' });
     setError('');
     setShowPartyModal(true);
   };
@@ -117,6 +122,60 @@ export default function PartyMasterPage({ company = 'sk' }) {
     } finally { setGstinLoading(false); }
   };
 
+
+  const updateBankField = (field, value) => {
+    setPartyForm((old) => ({ ...old, [field]: value, bankVerificationToken: '', bankVerificationStatus: 'pending' }));
+  };
+
+  const verifyBankAccount = async () => {
+    const accountNumber = String(partyForm.bankAccountNumber || '').replace(/\s/g, '');
+    const ifsc = String(partyForm.bankIfsc || '').trim().toUpperCase();
+    if (!/^\d{6,24}$/.test(accountNumber)) { setError('Enter a valid bank account number before verification.'); return; }
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) { setError('Enter a valid 11-character IFSC code before verification.'); return; }
+
+    setBankVerificationLoading(true);
+    setError('');
+    setSuccess('');
+    try {
+      const endpoint = company === 'nsb' ? '/nsb/lookups/bank-account/verify' : '/lookups/bank-account/verify';
+      const { data } = await axiosClient.post(endpoint, {
+        accountNumber,
+        ifsc,
+        accountHolderName: partyForm.bankAccountHolderName
+      });
+      const result = data.verification || {};
+      setPartyForm((old) => ({
+        ...old,
+        bankIfsc: ifsc,
+        bankAccountHolderName: old.bankAccountHolderName || result.accountHolderName || '',
+        bankName: old.bankName || result.bankName || '',
+        bankBranch: old.bankBranch || result.branch || '',
+        bankVerificationToken: data.verificationToken || '',
+        bankVerificationStatus: result.verified ? 'verified' : 'failed'
+      }));
+      setSuccess(result.verified
+        ? 'IRIS confirmed this bank account. Save the party to retain the verification result.'
+        : 'IRIS returned a response but did not confirm the account. Review the result before saving.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to verify this bank account with IRIS.');
+    } finally {
+      setBankVerificationLoading(false);
+    }
+  };
+
+  const revealBankDetails = async (party) => {
+    setRevealingBankDetails(true);
+    setError('');
+    try {
+      const { data } = await axiosClient.get(apiBase + '/' + party._id + '/bank-details');
+      setRevealedBankDetails({ partyId: party._id, accountNumber: data.bankDetails?.accountNumber || '' });
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to reveal this bank account.');
+    } finally {
+      setRevealingBankDetails(false);
+    }
+  };
+
   const saveParty = async (event) => {
     event.preventDefault();
     setSaving(true);
@@ -124,14 +183,14 @@ export default function PartyMasterPage({ company = 'sk' }) {
     try {
       if (editingParty) {
         const { data } = await axiosClient.patch(apiBase + '/' + editingParty._id, {
-          name: partyForm.name, type: partyForm.type, phone: partyForm.phone, email: partyForm.email, gstin: partyForm.gstin, legalName: partyForm.legalName, tradeName: partyForm.tradeName, registeredAddress: partyForm.registeredAddress, pincode: partyForm.pincode, city: partyForm.city, stateName: partyForm.stateName, registrationStatus: partyForm.registrationStatus, stateCode: partyForm.stateCode
+          name: partyForm.name, type: partyForm.type, phone: partyForm.phone, email: partyForm.email, gstin: partyForm.gstin, legalName: partyForm.legalName, tradeName: partyForm.tradeName, registeredAddress: partyForm.registeredAddress, pincode: partyForm.pincode, city: partyForm.city, stateName: partyForm.stateName, registrationStatus: partyForm.registrationStatus, stateCode: partyForm.stateCode, bankAccountHolderName: partyForm.bankAccountHolderName, bankAccountNumber: partyForm.bankAccountNumber, bankIfsc: partyForm.bankIfsc, bankName: partyForm.bankName, bankBranch: partyForm.bankBranch, bankVerificationToken: partyForm.bankVerificationToken
         });
         setParties((current) => current.map((item) => item._id === data._id ? data : item));
         if (selectedParty?._id === data._id) setSelectedParty(data);
         setSuccess('Party details updated.');
       } else {
         const { data } = await axiosClient.post(apiBase, {
-          name: partyForm.name, type: partyForm.type, phone: partyForm.phone, email: partyForm.email, gstin: partyForm.gstin, legalName: partyForm.legalName, tradeName: partyForm.tradeName, registeredAddress: partyForm.registeredAddress, pincode: partyForm.pincode, city: partyForm.city, stateName: partyForm.stateName, registrationStatus: partyForm.registrationStatus, stateCode: partyForm.stateCode,
+          name: partyForm.name, type: partyForm.type, phone: partyForm.phone, email: partyForm.email, gstin: partyForm.gstin, legalName: partyForm.legalName, tradeName: partyForm.tradeName, registeredAddress: partyForm.registeredAddress, pincode: partyForm.pincode, city: partyForm.city, stateName: partyForm.stateName, registrationStatus: partyForm.registrationStatus, stateCode: partyForm.stateCode, bankAccountHolderName: partyForm.bankAccountHolderName, bankAccountNumber: partyForm.bankAccountNumber, bankIfsc: partyForm.bankIfsc, bankName: partyForm.bankName, bankBranch: partyForm.bankBranch, bankVerificationToken: partyForm.bankVerificationToken,
           openingBalance: Number(partyForm.openingBalance)
         });
         setParties((current) => [data, ...current]);
@@ -298,6 +357,24 @@ export default function PartyMasterPage({ company = 'sk' }) {
               <div className="sm:col-span-2 lg:col-span-3"><p className="text-xs text-slate-500">Registered address</p><p className="whitespace-pre-line font-medium">{[selectedParty.registeredAddress, selectedParty.city, selectedParty.stateName, selectedParty.pincode].filter(Boolean).join(', ') || 'Not entered'}</p></div>
             </div>
           </section>
+          {(selectedParty.bankIfsc || selectedParty.bankAccountNumberLast4) && <section className="rounded-2xl border bg-white p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <h3 className="font-semibold text-slate-900">Supplier bank details</h3>
+              <span className={selectedParty.bankVerificationStatus === 'verified' ? 'rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700' : 'rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700'}>
+                {selectedParty.bankVerificationStatus === 'verified' ? 'IRIS verified' : selectedParty.bankVerificationStatus === 'failed' ? 'Verification failed' : 'Not verified'}
+              </span>
+            </div>
+            <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              <div><p className="text-xs text-slate-500">Account holder</p><p className="font-medium">{selectedParty.bankAccountHolderName || selectedParty.bankVerifiedAccountName || 'Not entered'}</p></div>
+              <div><p className="text-xs text-slate-500">Account number</p><p className="font-medium">{revealedBankDetails?.partyId === selectedParty._id ? revealedBankDetails.accountNumber : '••••' + (selectedParty.bankAccountNumberLast4 || '----')}</p></div>
+              <div><p className="text-xs text-slate-500">IFSC</p><p className="font-medium">{selectedParty.bankIfsc || 'Not entered'}</p></div>
+              <div><p className="text-xs text-slate-500">Bank</p><p className="font-medium">{selectedParty.bankName || 'Not entered'}</p></div>
+              <div><p className="text-xs text-slate-500">Branch</p><p className="font-medium">{selectedParty.bankBranch || 'Not entered'}</p></div>
+              <div><p className="text-xs text-slate-500">Verified account name</p><p className="font-medium">{selectedParty.bankVerifiedAccountName || 'Not available'}</p></div>
+            </div>
+            {selectedParty.bankVerificationMessage && <p className="mt-3 text-xs text-slate-500">{selectedParty.bankVerificationMessage}</p>}
+            {isAdmin && <button type="button" disabled={revealingBankDetails} onClick={() => revealBankDetails(selectedParty)} className="mt-3 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50">{revealingBankDetails ? 'Loading account…' : revealedBankDetails?.partyId === selectedParty._id ? 'Refresh full account number' : 'Reveal full account number'}</button>}
+          </section>}
 
           {['Supplier', 'Both'].includes(selectedParty.type) && <section className="overflow-hidden rounded-2xl border bg-white">
             <div className="border-b bg-slate-50 p-4"><h3 className="font-semibold text-slate-900">Supplier bill-wise outstanding</h3><p className="mt-1 text-xs text-slate-500">Payments recorded after this update are allocated to the oldest open bills first. Historical payments remain unallocated until reviewed.</p></div>
@@ -398,6 +475,24 @@ export default function PartyMasterPage({ company = 'sk' }) {
             <label className="block text-sm">GST registration status<input value={partyForm.registrationStatus} onChange={(e) => setPartyForm({ ...partyForm, registrationStatus: e.target.value })} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
             {!editingParty && <label className="block text-sm">Opening balance (₹)<input type="number" step="0.01" required value={partyForm.openingBalance} onChange={(e) => setPartyForm({ ...partyForm, openingBalance: e.target.value })} className="mt-1 w-full rounded-lg border px-3 py-2" /><span className="text-xs text-slate-500">Negative = payable; positive = receivable.</span></label>}
           </div>
+          <section className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><h3 className="text-sm font-semibold text-slate-900">Supplier bank details</h3><p className="mt-0.5 text-xs text-slate-500">Verify the account through IRIS Peridot. Account numbers are encrypted in the ERP database.</p></div>
+              <span className={partyForm.bankVerificationStatus === 'verified' ? 'rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700' : 'rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700'}>{partyForm.bankVerificationStatus === 'verified' ? 'Verified' : partyForm.bankVerificationStatus === 'failed' ? 'Not verified' : 'Pending verification'}</span>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block text-sm">Account holder name<input value={partyForm.bankAccountHolderName} onChange={(e) => updateBankField('bankAccountHolderName', e.target.value)} className="mt-1 w-full rounded-lg border bg-white px-3 py-2" /></label>
+              <label className="block text-sm">Bank name<input value={partyForm.bankName} onChange={(e) => updateBankField('bankName', e.target.value)} className="mt-1 w-full rounded-lg border bg-white px-3 py-2" /></label>
+              <label className="block text-sm">Account number<input inputMode="numeric" autoComplete="off" value={partyForm.bankAccountNumber} onChange={(e) => updateBankField('bankAccountNumber', e.target.value.replace(/D/g, '').slice(0, 24))} placeholder={editingParty?.bankAccountNumberLast4 ? 'Saved account ••••' + editingParty.bankAccountNumberLast4 + ' — leave blank to keep' : 'Enter account number'} className="mt-1 w-full rounded-lg border bg-white px-3 py-2" /></label>
+              <label className="block text-sm">IFSC<input maxLength="11" value={partyForm.bankIfsc} onChange={(e) => updateBankField('bankIfsc', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11))} placeholder="e.g. HDFC0001234" className="mt-1 w-full rounded-lg border bg-white px-3 py-2 uppercase" /></label>
+              <label className="block text-sm">Branch<input value={partyForm.bankBranch} onChange={(e) => updateBankField('bankBranch', e.target.value)} className="mt-1 w-full rounded-lg border bg-white px-3 py-2" /></label>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-slate-500">For an existing party, leave the account number blank to retain the saved encrypted value.</p>
+              <button type="button" onClick={verifyBankAccount} disabled={bankVerificationLoading || saving || !partyForm.bankAccountNumber || !partyForm.bankIfsc} className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 disabled:opacity-50">{bankVerificationLoading ? 'Verifying with IRIS…' : 'Verify bank account'}</button>
+            </div>
+            {partyForm.bankVerificationStatus === 'failed' && <p className="text-xs text-amber-700">IRIS did not confirm the account. You can still save it as unverified and review it later.</p>}
+          </section>
           {editingParty && <p className="text-xs text-slate-500">Opening balance is immutable after creation. Use a separately audited adjustment process for corrections.</p>}
           <div className="flex justify-end gap-2"><button type="button" onClick={() => setShowPartyModal(false)} className="rounded-lg border px-4 py-2 text-sm">Cancel</button><button disabled={saving} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Saving...' : 'Save party'}</button></div>
         </form>

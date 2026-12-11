@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const jwt = require('jsonwebtoken');
+const { encryptBankAccountNumber, decryptBankAccountNumber, accountFingerprint } = require('../utils/bankDetailsCrypto');
 const Party = require('../models/Party.model');
 const writeAuditLog = require('../utils/writeAuditLog');
 const Invoice = require('../models/Invoice.model');
@@ -6,6 +8,58 @@ const { allocateInvoicePayment } = require('../utils/invoicePaymentAllocation');
 const { recalculatePartyLedger } = require('../utils/partyLedger');
 const { isValidDateOnly } = require('../utils/dateFilters');
 const { normalizeStateCode } = require('../utils/gst');
+
+
+const IFSC_PATTERN = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+
+function serializeParty(party) {
+  if (!party) return party;
+  const value = typeof party.toObject === 'function' ? party.toObject() : { ...party };
+  delete value.bankAccountNumberEncrypted;
+  return value;
+}
+
+function prepareBankDetails(body = {}) {
+  const accountNumber = String(body.bankAccountNumber || '').replace(/\s/g, '');
+  if (!accountNumber) return { fields: null };
+  const ifsc = String(body.bankIfsc || '').trim().toUpperCase();
+  if (!/^\d{6,24}$/.test(accountNumber)) return { error: 'Enter a valid bank account number (6–24 digits).' };
+  if (!IFSC_PATTERN.test(ifsc)) return { error: 'Enter a valid IFSC before saving bank account details.' };
+
+  try {
+    let proof = null;
+    if (body.bankVerificationToken) {
+      try {
+        const decoded = jwt.verify(String(body.bankVerificationToken), process.env.JWT_SECRET);
+        if (decoded?.purpose === 'iris-bank-account-verification' &&
+            decoded.accountFingerprint === accountFingerprint(accountNumber, ifsc)) {
+          proof = decoded;
+        }
+      } catch {
+        proof = null;
+      }
+    }
+
+    return {
+      fields: {
+        bankAccountHolderName: String(body.bankAccountHolderName || '').trim(),
+        bankAccountNumberEncrypted: encryptBankAccountNumber(accountNumber),
+        bankAccountNumberLast4: accountNumber.slice(-4),
+        bankIfsc: ifsc,
+        bankName: String(body.bankName || proof?.bankName || '').trim(),
+        bankBranch: String(body.bankBranch || proof?.branch || '').trim(),
+        bankVerificationStatus: proof ? (proof.verified === true ? 'verified' : 'failed') : 'pending',
+        bankVerifiedAccountName: proof?.accountHolderName || '',
+        bankVerificationReference: proof?.reference || '',
+        bankVerificationMessage: proof?.message || 'Bank account details saved but not verified.',
+        bankVerificationSource: proof ? 'IRIS Peridot' : '',
+        bankVerifiedAt: proof?.verified === true && proof.checkedAt ? new Date(proof.checkedAt) : undefined
+      }
+    };
+  } catch (error) {
+    return { error: 'Bank account encryption is not configured. Set BANK_DETAILS_ENCRYPTION_KEY on the API server before saving bank account details.', statusCode: 503 };
+  }
+}
 
 function companyFilter(req) {
   if (req.companyKey === 'nsb-industrial-solutions') return { companyKey: 'nsb-industrial-solutions' };
@@ -37,7 +91,7 @@ exports.getParties = async (req, res) => {
         ? { type: { $in: ['Supplier', 'Both'] } }
         : {};
     const parties = await Party.find({ isActive: { $ne: false }, ...typeFilter, ...companyFilter(req) }).sort({ name: 1 }).lean();
-    return res.json(parties);
+    return res.json(parties.map(serializeParty));
   } catch (error) {
     console.error('[PARTIES] List failed:', error.message);
     return res.status(500).json({ message: 'Unable to load parties.' });
@@ -46,6 +100,8 @@ exports.getParties = async (req, res) => {
 
 exports.createParty = async (req, res) => {
   const { name, type, phone = '', email = '', gstin = '', legalName = '', tradeName = '', registeredAddress = '', pincode = '', city = '', stateName = '', registrationStatus = '', stateCode = '', openingBalance = 0 } = req.body || {};
+  const bankDetails = prepareBankDetails(req.body || {});
+  if (bankDetails.error) return res.status(bankDetails.statusCode || 400).json({ message: bankDetails.error });
   const balance = Number(openingBalance);
   if (typeof name !== 'string' || name.trim().length < 2 ||
       !['Customer', 'Supplier', 'Both'].includes(type) ||
@@ -75,6 +131,7 @@ exports.createParty = async (req, res) => {
       registrationStatus: typeof registrationStatus === 'string' ? registrationStatus.trim() : '',
       city: typeof city === 'string' ? city.trim() : '',
       ...(stateCode ? { stateCode: normalizeStateCode(stateCode) } : {}),
+      ...(bankDetails.fields || {}),
       balance,
       ledger: balance !== 0 ? [{
         type: 'Opening Balance',
@@ -87,7 +144,7 @@ exports.createParty = async (req, res) => {
 
     await newParty.save();
     await auditPartyChange(req, 'party.created', newParty, 'Party created: ' + newParty.name, { type, openingBalance: balance });
-    return res.status(201).json(newParty);
+    return res.status(201).json(serializeParty(newParty));
   } catch (error) {
     console.error('[PARTIES] Create failed:', error.message);
     return res.status(400).json({ message: 'Unable to create party.' });
@@ -96,6 +153,8 @@ exports.createParty = async (req, res) => {
 
 exports.updateParty = async (req, res) => {
   const { name, phone, email, gstin, legalName, tradeName, registeredAddress, pincode, city, stateName, registrationStatus, type, stateCode } = req.body || {};
+  const bankDetails = prepareBankDetails(req.body || {});
+  if (bankDetails.error) return res.status(bankDetails.statusCode || 400).json({ message: bankDetails.error });
   if (name !== undefined && (typeof name !== 'string' || name.trim().length < 2)) {
     return res.status(400).json({ message: 'Party name must contain at least 2 characters.' });
   }
@@ -113,7 +172,7 @@ exports.updateParty = async (req, res) => {
   try {
     const party = await Party.findOne({ _id: req.params.id, ...companyFilter(req) });
     if (!party) return res.status(404).json({ message: 'Party not found.' });
-    const before = { name: party.name, type: party.type, phone: party.phone, email: party.email, gstin: party.gstin, legalName: party.legalName, tradeName: party.tradeName, registeredAddress: party.registeredAddress, pincode: party.pincode, city: party.city, stateName: party.stateName, registrationStatus: party.registrationStatus, stateCode: party.stateCode };
+    const before = { name: party.name, type: party.type, phone: party.phone, email: party.email, gstin: party.gstin, legalName: party.legalName, tradeName: party.tradeName, registeredAddress: party.registeredAddress, pincode: party.pincode, city: party.city, stateName: party.stateName, registrationStatus: party.registrationStatus, stateCode: party.stateCode, bankIfsc: party.bankIfsc, bankAccountNumberLast4: party.bankAccountNumberLast4, bankVerificationStatus: party.bankVerificationStatus };
     if (name !== undefined) party.name = name.trim();
     if (phone !== undefined) party.phone = phone.trim();
     if (city !== undefined) party.city = city.trim();
@@ -126,16 +185,43 @@ exports.updateParty = async (req, res) => {
     if (stateName !== undefined) party.stateName = stateName.trim();
     if (registrationStatus !== undefined) party.registrationStatus = registrationStatus.trim();
     if (stateCode !== undefined) party.stateCode = stateCode ? normalizeStateCode(stateCode) : undefined;
+    if (!bankDetails.fields && req.body?.bankIfsc && String(req.body.bankIfsc).trim().toUpperCase() !== String(party.bankIfsc || '').toUpperCase()) {
+      return res.status(400).json({ message: 'Re-enter the bank account number when changing IFSC so the new account can be verified.' });
+    }
+    if (bankDetails.fields) Object.assign(party, bankDetails.fields);
     if (type !== undefined && type !== party.type && party.ledger.some((entry) => entry.type !== 'Opening Balance')) {
       return res.status(409).json({ message: 'Party type cannot be changed after financial transactions have been recorded.' });
     }
     if (type !== undefined) party.type = type;
     await party.save();
     await auditPartyChange(req, 'party.updated', party, 'Party details updated: ' + party.name, { before, after: { name: party.name, type: party.type, phone: party.phone, email: party.email, gstin: party.gstin, legalName: party.legalName, tradeName: party.tradeName, registeredAddress: party.registeredAddress, pincode: party.pincode, city: party.city, stateName: party.stateName, registrationStatus: party.registrationStatus, stateCode: party.stateCode } });
-    return res.json(party);
+    return res.json(serializeParty(party));
   } catch (error) {
     console.error('[PARTIES] Update failed:', error.message);
     return res.status(400).json({ message: 'Unable to update party details.' });
+  }
+};
+
+
+exports.getBankDetails = async (req, res) => {
+  try {
+    const party = await Party.findOne({ _id: req.params.id, ...companyFilter(req) }).select('+bankAccountNumberEncrypted').lean();
+    if (!party || party.isActive === false) return res.status(404).json({ message: 'Active party not found.' });
+    if (!party.bankAccountNumberEncrypted) return res.status(404).json({ message: 'No bank account is saved for this party.' });
+    const accountNumber = decryptBankAccountNumber(party.bankAccountNumberEncrypted);
+    return res.json({
+      bankDetails: {
+        accountNumber,
+        accountHolderName: party.bankAccountHolderName || '',
+        bankName: party.bankName || '',
+        ifsc: party.bankIfsc || '',
+        branch: party.bankBranch || '',
+        verificationStatus: party.bankVerificationStatus || 'not_verified'
+      }
+    });
+  } catch (error) {
+    console.error('[PARTIES] Bank details reveal failed:', error.message);
+    return res.status(503).json({ message: 'Unable to decrypt bank details. Check BANK_DETAILS_ENCRYPTION_KEY on the API server.' });
   }
 };
 
@@ -143,7 +229,7 @@ exports.getArchivedParties = async (req, res) => {
   if (req.user?.role !== 'admin') return res.status(403).json({ message: 'Administrator access required.' });
   try {
     const parties = await Party.find({ isActive: false, ...companyFilter(req) }).sort({ updatedAt: -1 }).lean();
-    return res.json({ parties });
+    return res.json({ parties: parties.map(serializeParty) });
   } catch (error) {
     console.error('[PARTIES] Archived list failed:', error.message);
     return res.status(500).json({ message: 'Unable to load archived parties.' });
@@ -180,7 +266,7 @@ exports.restoreParty = async (req, res) => {
       }, session);
       restoredParty = party;
     });
-    return res.json({ message: 'Party restored successfully.', party: restoredParty });
+    return res.json({ message: 'Party restored successfully.', party: serializeParty(restoredParty) });
   } catch (error) {
     console.error('[PARTIES] Restore failed:', error.message);
     if (transactionUnavailable(error)) return res.status(503).json({ message: 'Party restore requires MongoDB transaction support. Configure MONGODB_URI to a replica set (MongoDB Atlas is recommended), then retry.' });
@@ -223,7 +309,7 @@ exports.deleteParty = async (req, res) => {
       }, session);
       archivedParty = party;
     });
-    return res.json({ message: 'Party archived successfully. Historical transactions and linked records have been retained.', party: archivedParty });
+    return res.json({ message: 'Party archived successfully. Historical transactions and linked records have been retained.', party: serializeParty(archivedParty) });
   } catch (error) {
     console.error('[PARTIES] Archive failed:', error.message);
     if (transactionUnavailable(error)) return res.status(503).json({ message: 'Party archive requires MongoDB transaction support. Configure MONGODB_URI to a replica set (MongoDB Atlas is recommended), then retry.' });
@@ -281,7 +367,7 @@ exports.recordPurchaseBill = async (req, res) => {
       }, session);
       updatedParty = party;
     });
-    return res.status(201).json({ message: 'Supplier purchase bill recorded in the party ledger.', party: updatedParty });
+    return res.status(201).json({ message: 'Supplier purchase bill recorded in the party ledger.', party: serializeParty(updatedParty) });
   } catch (error) {
     console.error('[PARTIES] Purchase bill posting failed:', error.message);
     if (transactionUnavailable(error)) {
@@ -430,7 +516,7 @@ exports.addTransaction = async (req, res) => {
       }, session);
       updatedParty = party;
     });
-    return res.json(updatedParty);
+    return res.json(serializeParty(updatedParty));
   } catch (error) {
     console.error('[PARTIES] Payment failed:', error.message);
     return res.status(error.statusCode || 400).json({ message: error.statusCode ? error.message : 'Unable to record payment.' });
