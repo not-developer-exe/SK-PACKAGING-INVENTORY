@@ -17,7 +17,10 @@ const Dispatch = require('../../src/models/Dispatch.model');
 const ReelUnit = require('../../src/models/ReelUnit.model');
 const ProductionRun = require('../../src/models/ProductionRun.model');
 const CorrugatedSheet = require('../../src/models/CorrugatedSheet.model');
+const CutSheetBatch = require('../../src/models/CutSheetBatch.model');
+const PrintedSheetBatch = require('../../src/models/PrintedSheetBatch.model');
 const FinishedBox = require('../../src/models/FinishedBox.model');
+const BoxProductionBatch = require('../../src/models/BoxProductionBatch.model');
 const StockMovement = require('../../src/models/StockMovement.model');
 const StockReconciliation = require('../../src/models/StockReconciliation.model');
 const connectDB = require('../../src/config/db');
@@ -625,6 +628,7 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
       itemName: 'Overdraw Test Box',
       dimensions: { length: 12, width: 10, height: 8 },
       boxesProduced: 1,
+      rotaryOperator: 'Rotary Integration',
       conversionDate: '2026-10-16'
     }
   });
@@ -640,11 +644,33 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
       itemName: 'Phase 2 Test Box',
       dimensions: { length: 12, width: 10, height: 8 },
       boxesProduced: 1000,
+      rotaryOperator: 'Rotary Integration',
+      rotaryMachine: 'Rotary Line 1',
       conversionDate: '2026-10-16'
     }
   });
   assert.equal(conversion.status, 201);
-  const finishedBox = await FinishedBox.findOne({ batchNumber: conversion.data.batchNumber });
+  const factoryBatch = await BoxProductionBatch.findOne({ batchNumber: conversion.data.batchNumber });
+  assert.ok(factoryBatch);
+  assert.equal(factoryBatch.status, 'rs_pending');
+  assert.equal(factoryBatch.quantityAtRotary, 1000);
+  assert.equal(await FinishedBox.countDocuments({ factoryBatchId: factoryBatch._id }), 0, 'Rotary must not create Finished Goods');
+
+  const rsResponse = await api('/api/factory-stages/' + String(factoryBatch._id) + '/rs', {
+    method: 'POST',
+    body: { processDate: '2026-10-16', operatorName: 'RS Integration', machineName: 'RS Line 1', outputQuantity: 1000, rejectedQuantity: 0 }
+  });
+  assert.equal(rsResponse.status, 200);
+  assert.equal(rsResponse.data.batch.status, 'stitching_pending');
+
+  const stitchingResponse = await api('/api/factory-stages/' + String(factoryBatch._id) + '/stitching', {
+    method: 'POST',
+    body: { processDate: '2026-10-16', operatorName: 'Stitching Integration', machineName: 'Stitching Line 1', outputQuantity: 1000, rejectedQuantity: 0 }
+  });
+  assert.equal(stitchingResponse.status, 201);
+  const finishedBox = await FinishedBox.findOne({ batchNumber: stitchingResponse.data.finished.batchNumber });
+  assert.ok(finishedBox);
+  assert.equal((await BoxProductionBatch.findById(factoryBatch._id)).status, 'stitched');
   const qualityApproval = await api('/api/dispatch/finished-goods/' + String(finishedBox._id) + '/quality', {
     method: 'PATCH',
     body: { qualityStatus: 'approved', qualityNotes: 'Integration test quality inspection passed.' }
@@ -1001,4 +1027,80 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
   assert.equal(thakProfitLoss.data.summary.scrapRevenue, 0);
   assert.equal(thakProfitLoss.data.summary.additionalSalesIncome, 20);
   assert.equal(thakProfitLoss.data.summary.operatingProfit, 20);
+});
+
+
+test('reel-to-sheet batches can be printed and consumed by in-house pasting', async () => {
+  const cutBatch = await CutSheetBatch.create({
+    batchNumber: 'PRINT-INTEGRATION-001',
+    cutDate: new Date('2026-10-20T00:00:00+05:30'),
+    lengthInches: 36,
+    widthInches: 24,
+    sheetCount: 50,
+    remainingSheets: 50,
+    totalWeightKg: mongoose.Types.Decimal128.fromString('20'),
+    remainingWeightKg: mongoose.Types.Decimal128.fromString('20'),
+    totalMaterialCost: mongoose.Types.Decimal128.fromString('1000'),
+    unitCostPerKg: mongoose.Types.Decimal128.fromString('50'),
+    status: 'available'
+  });
+
+  const printResponse = await api('/api/printing/runs', {
+    method: 'POST',
+    body: {
+      cutSheetBatchId: String(cutBatch._id),
+      printDate: '2026-10-20',
+      operatorName: 'Print Integration',
+      machineName: 'Printing Line 1',
+      printDescription: 'Customer artwork test',
+      sheetsConsumed: 50,
+      outputSheetCount: 50,
+      rejectedSheets: 0,
+      outputWeightKg: 20,
+      rejectedWeightKg: 0,
+      printingCost: 100
+    }
+  });
+  assert.equal(printResponse.status, 201);
+  assert.equal(printResponse.data.batch.status, 'available');
+  const printedBatch = await PrintedSheetBatch.findById(printResponse.data.batch._id);
+  const printedCost = printedBatch.unitCostPerKg?.$numberDecimal ?? printedBatch.unitCostPerKg?.toString?.() ?? printedBatch.unitCostPerKg;
+  assert.equal(Number(printedCost), 55);
+  const exhaustedCutBatch = await CutSheetBatch.findById(cutBatch._id);
+  assert.equal(exhaustedCutBatch.remainingSheets, 0);
+  assert.equal(exhaustedCutBatch.status, 'consumed');
+
+  const twoPlySheet = await CorrugatedSheet.create({
+    ply: 2,
+    lengthInches: 36,
+    widthInches: 24,
+    sheetCount: 50,
+    totalWeightKg: mongoose.Types.Decimal128.fromString('50'),
+    unitCostPerKg: mongoose.Types.Decimal128.fromString('40'),
+    costingStatus: 'available',
+    status: 'available'
+  });
+  const pastingResponse = await api('/api/pasting/runs', {
+    method: 'POST',
+    body: {
+      runDate: '2026-10-20',
+      operatorName: 'Pasting Integration',
+      machineName: 'Pasting Line 1',
+      sourceSheetId: String(twoPlySheet._id),
+      printedSheetBatchId: String(printedBatch._id),
+      sheetsConsumed: 50,
+      facingSheetsConsumed: 50,
+      outputSheetCount: 50,
+      outputWeightKg: 69,
+      adhesiveWeightKg: 0.5,
+      wasteWeightKg: 0.5
+    }
+  });
+  assert.equal(pastingResponse.status, 201);
+  assert.equal(pastingResponse.data.outputSheet.ply, 3);
+  assert.equal(pastingResponse.data.outputSheet.sheetCount, 50);
+  const depletedPrintedBatch = await PrintedSheetBatch.findById(printedBatch._id);
+  assert.equal(depletedPrintedBatch.remainingSheets, 0);
+  assert.equal(depletedPrintedBatch.status, 'consumed');
+  assert.equal((await CorrugatedSheet.findById(twoPlySheet._id)).sheetCount, 0);
 });

@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const CorrugatedSheet = require('../models/CorrugatedSheet.model');
 const FinishedBox = require('../models/FinishedBox.model');
+const BoxProductionBatch = require('../models/BoxProductionBatch.model');
 const StockMovement = require('../models/StockMovement.model');
 const Party = require('../models/Party.model');
 const ProductSpecification = require('../models/ProductSpecification.model');
@@ -26,6 +27,8 @@ exports.recordConversion = async (req, res) => {
     productionPlanId,
     rawMaterialConsumptions = [],
     conversionCharges = {},
+    rotaryOperator = '',
+    rotaryMachine = '',
     conversionDate: rawConversionDate
   } = req.body || {};
 
@@ -51,6 +54,9 @@ exports.recordConversion = async (req, res) => {
   if (![labourCostInput, otherCostInput].every(value => Number.isFinite(value) && value >= 0)) {
     return res.status(400).json({ message: 'Labour and other conversion charges must be finite, non-negative amounts.' });
   }
+  if (!String(rotaryOperator || '').trim() || typeof rotaryMachine !== 'string' || rotaryMachine.length > 100) {
+    return res.status(400).json({ message: 'Enter the Rotary operator and a valid machine name.' });
+  }
   if (typeof itemName !== 'string' || itemName.trim().length < 2 ||
       !dimensions || !['length', 'width', 'height'].every((key) =>
         Number.isFinite(Number(dimensions[key])) && Number(dimensions[key]) > 0)) {
@@ -62,8 +68,8 @@ exports.recordConversion = async (req, res) => {
   const preflightSheet = await CorrugatedSheet.findById(sheetId)
     .select('status ply sheetCount totalWeightKg')
     .lean();
-  if (preflightSheet?.ply === 2) {
-    return res.status(409).json({ message: '2-ply corrugated sheets are intermediate stock. Complete Sheet Cutting & Pasting before box conversion.' });
+  if (preflightSheet && Number(preflightSheet.ply) <= 2) {
+    return res.status(409).json({ message: '2-ply corrugated sheets are intermediate stock. Complete Printing and Pasting before Rotary.' });
   }
   if (!preflightSheet || preflightSheet.status !== 'available') {
     return res.status(409).json({ message: 'Source sheet batch is unavailable or has already been consumed.' });
@@ -85,8 +91,8 @@ exports.recordConversion = async (req, res) => {
     // MongoDB transactions must not run parallel operations on the same session.
     const sheet = await CorrugatedSheet.findById(sheetId).session(session);
     const customer = await Party.findById(customerId).session(session);
-      if (sheet?.ply === 2) {
-        const error = new Error('2-ply corrugated sheets are intermediate stock. Complete Sheet Cutting & Pasting before box conversion.');
+      if (sheet && Number(sheet.ply) <= 2) {
+        const error = new Error('2-ply corrugated sheets are intermediate stock. Complete Printing and Pasting before Rotary.');
         error.statusCode = 409;
         throw error;
       }
@@ -108,8 +114,13 @@ exports.recordConversion = async (req, res) => {
         if (!mongoose.isValidObjectId(productionPlanId)) { const error = new Error('Select a valid production plan.'); error.statusCode = 400; throw error; }
         productionPlan = await ProductionPlan.findOne({ _id: productionPlanId, status: { $in: ['planned', 'in_progress'] } }).session(session);
         if (!productionPlan || String(productionPlan.customerId) !== String(customer._id)) { const error = new Error('Production plan is inactive or belongs to another customer.'); error.statusCode = 409; throw error; }
-        const remaining = productionPlan.plannedBoxes - productionPlan.completedBoxes;
-        if (boxesProduced > remaining) { const error = new Error('Conversion exceeds remaining planned quantity: ' + remaining + ' boxes.'); error.statusCode = 409; throw error; }
+        const pendingBatches = await BoxProductionBatch.aggregate([
+          { $match: { ...({ $or: [{ companyKey: req.companyKey || 'sk-packaging' }, { companyKey: { $exists: false } }] }), productionPlanId: productionPlan._id, status: { $in: ['rs_pending', 'stitching_pending'] } } },
+          { $group: { _id: null, quantity: { $sum: '$quantityAtRotary' } } }
+        ]).session(session);
+        const pendingQuantity = Number(pendingBatches[0]?.quantity || 0);
+        const remaining = Math.max(0, productionPlan.plannedBoxes - productionPlan.completedBoxes - pendingQuantity);
+        if (boxesProduced > remaining) { const error = new Error('Rotary quantity exceeds the remaining production plan quantity after WIP reservations: ' + remaining + ' boxes.'); error.statusCode = 409; throw error; }
         if (productionPlan.productSpecificationId && String(productionPlan.productSpecificationId) !== String(productSpecificationId || '')) { const error = new Error('Selected BOM does not match this production plan.'); error.statusCode = 409; throw error; }
         if (productionPlan.itemName.toLowerCase() !== itemName.trim().toLowerCase()) { const error = new Error('Product name does not match the production plan.'); error.statusCode = 409; throw error; }
       }
@@ -156,13 +167,13 @@ exports.recordConversion = async (req, res) => {
         });
       }
 
-      const existingCount = await FinishedBox.countDocuments().session(session);
+      const existingCount = await BoxProductionBatch.countDocuments().session(session);
       const sequence = await Sequence.findOneAndUpdate(
-        { _id: 'finished-box-batch' },
+        { _id: 'box-production-batch' },
         [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existingCount] }, existingCount] }, 1] } } }],
         { new: true, upsert: true, session, updatePipeline: true }
       );
-      const batchNumber = 'FB-' + String(sequence.value).padStart(6, '0');
+      const batchNumber = 'WIP-' + String(sequence.value).padStart(6, '0');
 
       const updatedSheet = await CorrugatedSheet.updateOne(
         { _id: sheet._id, status: 'available', sheetCount: { $gte: sheetsConsumed } },
@@ -188,7 +199,7 @@ exports.recordConversion = async (req, res) => {
         : 0;
       const rawMaterialResult = await consumeRawMaterials({
         req, session, consumptions: rawMaterialConsumptions, movementDate: conversionDate,
-        reference: 'Finished goods ' + batchNumber, notes: 'Consumed for finished-goods batch ' + batchNumber
+        reference: 'Rotary WIP ' + batchNumber, notes: 'Consumed for Rotary WIP batch ' + batchNumber
       });
       const labourCost = Number(conversionCharges?.labourCost ?? 0);
       const otherConversionCost = Number(conversionCharges?.otherCost ?? 0);
@@ -201,7 +212,7 @@ exports.recordConversion = async (req, res) => {
       const materialCost = sheetMaterialCost + rawMaterialResult.totalCost;
       const costPerBox = costingStatus === 'available' ? costBreakdown.costPerBox : 0;
 
-      const [box] = await FinishedBox.create([{
+      const [box] = await BoxProductionBatch.create([{
         batchNumber,
         customerId: customer._id,
         itemName: itemName.trim(),
@@ -217,9 +228,11 @@ exports.recordConversion = async (req, res) => {
         bomSnapshot: productSpecification ? { productName: productSpecification.productName, ply: productSpecification.ply, sheetsPerBox: productSpecification.sheetsPerBox, expectedKgPerBox: productSpecification.expectedKgPerBox, expectedSheets: bomVariance.expectedSheets, expectedWeightKg: bomVariance.expectedWeightKg } : undefined,
         actualConsumption: productSpecification ? { sheetsConsumed, weightConsumedKg: consumption.consumedWeightKg } : undefined,
         bomVariance: productSpecification ? bomVariance : undefined,
-        manufacturedAt: conversionDate,
-        quantityProduced: boxesProduced,
-        quantityAvailable: boxesProduced,
+        rotaryDate: conversionDate,
+        rotaryOperator: String(rotaryOperator).trim(),
+        rotaryMachine: rotaryMachine.trim(),
+        quantityAtRotary: boxesProduced,
+        status: 'rs_pending',
         materialCost,
         costPerBox,
         costingStatus,
@@ -235,12 +248,6 @@ exports.recordConversion = async (req, res) => {
         recordedBy: req.user._id
       }], { session });
 
-      if (productionPlan) {
-        productionPlan.completedBoxes += boxesProduced;
-        productionPlan.status = productionPlan.completedBoxes >= productionPlan.plannedBoxes ? 'completed' : 'in_progress';
-        await productionPlan.save({ session });
-      }
-
       await StockMovement.create([
         {
           movementDate: conversionDate,
@@ -251,29 +258,17 @@ exports.recordConversion = async (req, res) => {
           specificationSummary: sheet.ply + 'Ply | ' + sheet.lengthInches + 'x' + sheet.widthInches,
           quantityChange: -sheetsConsumed,
           weightChangeKg: mongoose.Types.Decimal128.fromString(String(-consumption.consumedWeightKg)),
-          notes: 'Consumed for finished-box batch ' + batchNumber,
-          performedBy: req.user._id
-        },
-        {
-          movementDate: conversionDate,
-          movementType: 'adjustment',
-          referenceId: box._id,
-          referenceModel: 'FinishedBox',
-          itemType: 'finished_good',
-          specificationSummary: itemName.trim() + ' | ' + dimensions.length + 'x' + dimensions.width + 'x' + dimensions.height,
-          quantityChange: boxesProduced,
-          weightChangeKg: mongoose.Types.Decimal128.fromString('0'),
-          notes: 'Manufactured from sheet batch ' + String(sheet._id),
+          notes: 'Consumed for Rotary WIP batch ' + batchNumber,
           performedBy: req.user._id
         }
       ], { session, ordered: true });
 
       await writeAuditLog(req, {
-        action: 'conversion.recorded',
-        entityType: 'FinishedBox',
+        action: 'factory.rotary.completed',
+        entityType: 'BoxProductionBatch',
         entityId: box._id,
         entityLabel: batchNumber,
-        summary: 'Converted ' + sheetsConsumed + ' sheets into ' + boxesProduced + ' boxes (' + batchNumber + ').',
+        summary: 'Rotary processed ' + sheetsConsumed + ' pasted sheets into ' + boxesProduced + ' WIP box blanks (' + batchNumber + ').',
         metadata: {
           sheetId: String(sheet._id),
           customerId: String(customer._id),
@@ -298,7 +293,7 @@ exports.recordConversion = async (req, res) => {
     await session.commitTransaction();
 
     return res.status(201).json({
-      message: 'Sheet-to-box conversion recorded. Sheet stock, finished goods and stock ledger updated.',
+      message: 'Rotary completed. Sheet stock was issued and the WIP batch is waiting for RS; no Finished Goods were created.',
       ...response,
       bomVariance
     });
@@ -307,7 +302,7 @@ exports.recordConversion = async (req, res) => {
     console.error('[CONVERSION ERROR]', error.message);
     const status = error.statusCode || (error.code === 11000 ? 409 : error.name === 'ValidationError' ? 400 : 500);
     return res.status(status).json({
-      message: status >= 500 ? 'Conversion failed. No stock changes were committed.' : error.message
+      message: status >= 500 ? 'Rotary could not be recorded. No stock changes were committed.' : error.message
     });
   } finally {
     await session.endSession();
@@ -316,7 +311,7 @@ exports.recordConversion = async (req, res) => {
 
 exports.getAvailableSheets = async (req, res) => {
   try {
-    const sheets = await CorrugatedSheet.find({ status: 'available', sheetCount: { $gt: 0 } })
+    const sheets = await CorrugatedSheet.find({ status: 'available', sheetCount: { $gt: 0 }, ply: { $gt: 2 } })
       .populate('productionRunId', 'runDate runNumber')
       .sort({ createdAt: 1 })
       .lean();

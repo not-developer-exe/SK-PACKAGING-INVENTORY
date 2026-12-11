@@ -1,6 +1,7 @@
 
 const mongoose = require('mongoose');
 const FacingMaterialBatch = require('../models/FacingMaterialBatch.model');
+const PrintedSheetBatch = require('../models/PrintedSheetBatch.model');
 const PastingRun = require('../models/PastingRun.model');
 const CorrugatedSheet = require('../models/CorrugatedSheet.model');
 const StockMovement = require('../models/StockMovement.model');
@@ -50,12 +51,13 @@ exports.getFacingMaterial = async (req, res) => {
 };
 
 exports.recordPasting = async (req, res) => {
-  const { runDate, operatorName, machineName = '', sourceSheetId, facingBatchId, sheetsConsumed, facingSheetsConsumed, outputSheetCount, outputWeightKg, adhesiveWeightKg = 0, wasteWeightKg = 0, rawMaterialConsumptions = [], notes = '' } = req.body || {};
+  const { runDate, operatorName, machineName = '', sourceSheetId, facingBatchId, printedSheetBatchId, sheetsConsumed, facingSheetsConsumed, outputSheetCount, outputWeightKg, adhesiveWeightKg = 0, wasteWeightKg = 0, rawMaterialConsumptions = [], notes = '' } = req.body || {};
   const date = Number.isInteger(new Date(runDate + 'T00:00:00+05:30').getTime()) ? new Date(runDate + 'T00:00:00+05:30') : null;
   const used = Number(sheetsConsumed), facingUsed = Number(facingSheetsConsumed), outCount = Number(outputSheetCount);
   const outKg = Number(outputWeightKg), glueKg = Number(adhesiveWeightKg), wasteKg = Number(wasteWeightKg);
   if (!date || !validDate(runDate) || !String(operatorName || '').trim() || !mongoose.isValidObjectId(sourceSheetId) ||
-      !mongoose.isValidObjectId(facingBatchId) || ![used, facingUsed, outCount, outKg, glueKg, wasteKg].every(Number.isFinite) ||
+      (!mongoose.isValidObjectId(facingBatchId) && !mongoose.isValidObjectId(printedSheetBatchId)) ||
+      (Boolean(facingBatchId) === Boolean(printedSheetBatchId)) || ![used, facingUsed, outCount, outKg, glueKg, wasteKg].every(Number.isFinite) ||
       !Number.isInteger(used) || used < 1 || !Number.isInteger(facingUsed) || facingUsed < 1 ||
       !Number.isInteger(outCount) || outCount < 1 || outCount > used || outKg <= 0 || glueKg < 0 || wasteKg < 0) {
     return res.status(400).json({ message: 'Enter valid date, operator, 2-ply batch, facing batch, quantities, output weight and waste.' });
@@ -64,7 +66,10 @@ exports.recordPasting = async (req, res) => {
   session.startTransaction();
   try {
     const source = await CorrugatedSheet.findById(sourceSheetId).session(session);
-    const facing = await FacingMaterialBatch.findById(facingBatchId).session(session);
+    const usingPrintedSheets = mongoose.isValidObjectId(printedSheetBatchId);
+    const facing = usingPrintedSheets
+      ? await PrintedSheetBatch.findById(printedSheetBatchId).session(session)
+      : await FacingMaterialBatch.findById(facingBatchId).session(session);
     if (!source || source.status !== 'available' || source.ply !== 2 || source.sheetCount < used) {
       const e = new Error('Selected 2-ply batch is unavailable or has insufficient sheets.'); e.statusCode = 409; throw e;
     }
@@ -99,7 +104,7 @@ exports.recordPasting = async (req, res) => {
     await facing.save({ session });
 
     const sourceRate = source.costingStatus === 'available' ? num(source.unitCostPerKg) : 0;
-    const facingRate = num(facing.ratePerKg);
+    const facingRate = usingPrintedSheets ? num(facing.unitCostPerKg) : num(facing.ratePerKg);
     const sheetMaterialCost = Number((sourceUsedKg * sourceRate + facingUsedKg * facingRate).toFixed(2));
     const existing = await PastingRun.countDocuments().session(session);
     const seq = await Sequence.findOneAndUpdate({ _id: 'pasting-run' },
@@ -116,7 +121,11 @@ exports.recordPasting = async (req, res) => {
     const unitCost = Number((materialCost / costableWeight).toFixed(6));
     const [run] = await PastingRun.create([{
       runNumber, runDate: date, operatorName: String(operatorName).trim(), machineName: String(machineName).trim(),
-      sourceSheetId: source._id, facingBatchId: facing._id, sheetsConsumed: used, facingSheetsConsumed: facingUsed,
+      sourceSheetId: source._id,
+      facingBatchId: usingPrintedSheets ? null : facing._id,
+      printedSheetBatchId: usingPrintedSheets ? facing._id : null,
+      facingSourceType: usingPrintedSheets ? 'printed_sheet' : 'received_material',
+      sheetsConsumed: used, facingSheetsConsumed: facingUsed,
       outputSheetCount: outCount, outputWeightKg: dec(outKg), facingWeightKg: dec(facingUsedKg),
       adhesiveWeightKg: dec(glueKg), wasteWeightKg: dec(wasteKg), materialCost: dec(materialCost),
       sheetMaterialCost: dec(sheetMaterialCost), rawMaterialCost: dec(rawMaterialCost), rawMaterialConsumptions: rawConsumption.lines,
@@ -131,7 +140,7 @@ exports.recordPasting = async (req, res) => {
     await run.save({ session });
     await StockMovement.create([
       { movementDate: date, movementType: 'sheet_pasting', referenceId: source._id, referenceModel: 'CorrugatedSheet', itemType: 'sheet', specificationSummary: '2-ply ' + source.lengthInches + 'x' + source.widthInches, quantityChange: -used, weightChangeKg: dec(-sourceUsedKg), notes: 'Issued to pasting ' + runNumber, performedBy: req.user._id },
-      { movementDate: date, movementType: 'sheet_pasting', referenceId: facing._id, referenceModel: 'FacingMaterialBatch', itemType: 'facing_material', specificationSummary: facing.materialType + ' ' + facing.lengthInches + 'x' + facing.widthInches, quantityChange: -facingUsed, weightChangeKg: dec(-facingUsedKg), notes: 'Issued to pasting ' + runNumber, performedBy: req.user._id },
+      { movementDate: date, movementType: 'sheet_pasting', referenceId: facing._id, referenceModel: usingPrintedSheets ? 'PrintedSheetBatch' : 'FacingMaterialBatch', itemType: usingPrintedSheets ? 'sheet' : 'facing_material', specificationSummary: (usingPrintedSheets ? 'Printed sheets ' + facing.batchNumber : facing.materialType) + ' ' + facing.lengthInches + 'x' + facing.widthInches, quantityChange: -facingUsed, weightChangeKg: dec(-facingUsedKg), notes: 'Issued to pasting ' + runNumber, performedBy: req.user._id },
       { movementDate: date, movementType: 'sheet_pasting', referenceId: output._id, referenceModel: 'CorrugatedSheet', itemType: 'sheet', specificationSummary: '3-ply ' + output.lengthInches + 'x' + output.widthInches, quantityChange: outCount, weightChangeKg: dec(outKg), notes: 'Produced by pasting ' + runNumber, performedBy: req.user._id }
     ], { session, ordered: true });
     await writeAuditLog(req, { action: 'pasting.recorded', entityType: 'PastingRun', entityId: run._id, entityLabel: runNumber, summary: 'Pasting run ' + runNumber + ' produced ' + outCount + ' 3-ply sheets.', metadata: { sourceUsedKg, facingUsedKg, materialCost, sheetMaterialCost, rawMaterialCost, rawMaterialConsumptions: rawConsumption.lines, unitCost, wasteKg } }, session);
@@ -144,6 +153,6 @@ exports.recordPasting = async (req, res) => {
 };
 
 exports.getPastingRuns = async (req, res) => {
-  const runs = await PastingRun.find().populate('sourceSheetId', 'ply lengthInches widthInches').populate('facingBatchId', 'batchNumber materialType').sort({ runDate: -1 }).limit(500).lean();
+  const runs = await PastingRun.find().populate('sourceSheetId', 'ply lengthInches widthInches').populate('facingBatchId', 'batchNumber materialType').populate('printedSheetBatchId', 'batchNumber sourceBatchNumber').sort({ runDate: -1 }).limit(500).lean();
   return res.json({ runs });
 };

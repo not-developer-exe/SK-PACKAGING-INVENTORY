@@ -17,6 +17,10 @@ const finishedBoxSchema = new mongoose.Schema({
   
   // Manufacturing details
   sourceSheetId: { type: mongoose.Schema.Types.ObjectId, ref: 'CorrugatedSheet', required: true },
+  factoryBatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'BoxProductionBatch', default: null },
+  stitchingDate: { type: Date },
+  stitchingOperator: { type: String, trim: true },
+  stitchingMachine: { type: String, trim: true, default: '' },
   productSpecificationId: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductSpecification', default: null },
   productionPlanId: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductionPlan', default: null },
   bomSnapshot: { productName: String, ply: Number, sheetsPerBox: Number, expectedKgPerBox: mongoose.Schema.Types.Decimal128, expectedSheets: Number, expectedWeightKg: Number },

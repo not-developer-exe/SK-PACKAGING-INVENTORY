@@ -27,6 +27,8 @@ const DispatchPage = React.lazy(() => import('./pages/Operations/DispatchPage'))
 const FinishedGoodsPage = React.lazy(() => import('./pages/Operations/FinishedGoodsPage'));
 const JobWorkPage = React.lazy(() => import('./pages/Operations/JobWorkPage'));
 const ReelCuttingPage = React.lazy(() => import('./pages/Operations/ReelCuttingPage'));
+const PrintingPage = React.lazy(() => import('./pages/Production/PrintingPage'));
+const FactoryStagePage = React.lazy(() => import('./pages/Operations/FactoryStagePage'));
 const StockLedgerPage = React.lazy(() => import('./pages/Reports/StockLedgerPage'));
 const WasteRegisterPage = React.lazy(() => import('./pages/Reports/WasteRegisterPage'));
 const OpeningStockPage = React.lazy(() => import('./pages/Reports/OpeningStockPage'));
@@ -357,9 +359,10 @@ function AppLayout() {
     '/sales': 'Sales invoices', '/b-sales': 'SK B sales', '/inventory/reels': 'Reel stock',
     '/inventory/tukde': 'Tukde & offcuts', '/inventory/inward': 'Stock inward',
     '/inventory/raw-materials': 'Raw material stock', '/inventory/ledger': 'Stock register',
-    '/operations/production': 'Corrugation', '/operations/pasting': 'Sheet pasting',
-    '/operations/conversion': 'Box making', '/operations/dispatch': 'Dispatch',
-    '/operations/finished-goods': 'Finished goods', '/operations/reel-cutting': 'Reel to sheet',
+    '/operations/production': '2-ply corrugation', '/operations/reel-cutting': 'Reel to sheet',
+    '/operations/printing': 'Printing', '/operations/pasting': 'Pasting',
+    '/operations/conversion': 'Rotary', '/operations/rs': 'RS', '/operations/stitching': 'Stitching',
+    '/operations/dispatch': 'Dispatch', '/operations/finished-goods': 'Finished goods',
     '/expenses': 'Expenses', '/finance': 'Bank & cash', '/reports/profit-loss': 'Profit & loss',
     '/reports/financial-health': 'Party dues', '/reports/activity': 'Activity reports',
     '/reports/inventory-valuation': 'Inventory valuation', '/reports/sales-reconciliation': 'Sales reconciliation',
@@ -469,6 +472,9 @@ export default function App() {
           <Route path="inventory/inwards" element={<Navigate to="/inventory/inward" replace />} />
           <Route path="inventory/ledger" element={<RequirePermission permission="stock.view"><StockLedgerPage /></RequirePermission>} />
           <Route path="operations/production" element={<RequirePermission permission="production.view"><FactoryPageShell><ProductionPage /></FactoryPageShell></RequirePermission>} />
+          <Route path="operations/printing" element={<RequirePermission permission="reelCutting.view"><FactoryPageShell><PrintingPage /></FactoryPageShell></RequirePermission>} />
+          <Route path="operations/rs" element={<RequirePermission permission="conversion.view"><FactoryPageShell><FactoryStagePage stage="rs" /></FactoryPageShell></RequirePermission>} />
+          <Route path="operations/stitching" element={<RequirePermission permission="conversion.view"><FactoryPageShell><FactoryStagePage stage="stitching" /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/pasting" element={<RequirePermission permission="pasting.view"><FactoryPageShell><SheetPastingPage /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/production-intelligence" element={<RequirePermission permission="production.view"><FactoryPageShell><ProductionIntelligencePage /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/conversion" element={<RequirePermission permission="conversion.view"><FactoryPageShell><ConversionPage /></FactoryPageShell></RequirePermission>} />

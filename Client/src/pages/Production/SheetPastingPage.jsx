@@ -3,6 +3,7 @@ import axiosClient from '../../api/axiosClient';
 import SearchableSelect from '../../components/SearchableSelect';
 import { pastingService } from '../../services/pastingService';
 import { conversionService } from '../../services/conversionService';
+import { printingService } from '../../services/printingService';
 import { Loader2, Layers, RefreshCw } from 'lucide-react';
 
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10); };
@@ -11,6 +12,7 @@ const kg = (v) => Number(v?.$numberDecimal || v || 0);
 export default function SheetPastingPage() {
   const [sheets, setSheets] = useState([]);
   const [facing, setFacing] = useState([]);
+  const [printedBatches, setPrintedBatches] = useState([]);
   const [runs, setRuns] = useState([]);
   const [rawMaterials, setRawMaterials] = useState([]);
   const [rawMaterialConsumptions, setRawMaterialConsumptions] = useState([]);
@@ -18,14 +20,16 @@ export default function SheetPastingPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [form, setForm] = useState({ runDate:today(), operatorName:'', machineName:'', sourceSheetId:'', facingBatchId:'', sheetsConsumed:'', facingSheetsConsumed:'', outputSheetCount:'', outputWeightKg:'', adhesiveWeightKg:'', wasteWeightKg:'0', notes:'' });
+  const blankForm = () => ({ runDate:today(), operatorName:'', machineName:'', sourceSheetId:'', facingSourceType:'printed', printedSheetBatchId:'', facingBatchId:'', sheetsConsumed:'', facingSheetsConsumed:'', outputSheetCount:'', outputWeightKg:'', adhesiveWeightKg:'', wasteWeightKg:'0', notes:'' });
+  const [form, setForm] = useState(blankForm);
 
   const refresh = async () => {
     setLoading(true);
     try {
-      const [allSheets, batches, history, materials] = await Promise.all([conversionService.getAvailableSheets(), pastingService.getFacingMaterial(), pastingService.getPastingRuns(), axiosClient.get('/raw-materials?activeOnly=true')]);
+      const [allSheets, batches, printed, history, materials] = await Promise.all([conversionService.getAvailableSheets(), pastingService.getFacingMaterial(), printingService.getPrintedBatches(), pastingService.getPastingRuns(), axiosClient.get('/raw-materials?activeOnly=true')]);
       setSheets(allSheets.filter(s => Number(s.ply) === 2 && Number(s.sheetCount) > 0));
       setFacing(batches.filter(b => ['available','partial'].includes(b.status) && Number(b.remainingSheets) > 0));
+      setPrintedBatches(printed);
       setRuns(history);
       setRawMaterials((materials.data.materials || []).filter(material => material.uom !== 'pending'));
     } catch (e) { setError(e.response?.data?.message || e.message || 'Unable to load pasting data.'); }
@@ -45,11 +49,16 @@ export default function SheetPastingPage() {
       setError('For each added raw material, select an item and enter a quantity greater than zero, or remove the unused row.');
       return;
     }
+    const selectedFaceBatch = form.facingSourceType === 'printed' ? form.printedSheetBatchId : form.facingBatchId;
+    if (!selectedFaceBatch) { setError('Select a printed sheet batch or a received facing-material batch.'); return; }
     setSaving(true); setError(''); setSuccess('');
     try {
-      const result = await pastingService.recordPasting({ ...form, sheetsConsumed:Number(form.sheetsConsumed), facingSheetsConsumed:Number(form.facingSheetsConsumed), outputSheetCount:Number(form.outputSheetCount), outputWeightKg:Number(form.outputWeightKg), adhesiveWeightKg:Number(form.adhesiveWeightKg || 0), wasteWeightKg:Number(form.wasteWeightKg || 0), rawMaterialConsumptions:rawMaterialConsumptions.filter(x=>x.materialId&&Number(x.quantity)>0).map(x=>({materialId:x.materialId,quantity:Number(x.quantity)})) });
-      setSuccess('Pasting run ' + result.run.runNumber + ' recorded. New 3-ply batch is ready for box conversion.');
-      setForm({ runDate:today(), operatorName:'', machineName:'', sourceSheetId:'', facingBatchId:'', sheetsConsumed:'', facingSheetsConsumed:'', outputSheetCount:'', outputWeightKg:'', adhesiveWeightKg:'', wasteWeightKg:'0', notes:'' }); setRawMaterialConsumptions([]); await refresh();
+      const result = await pastingService.recordPasting({ ...form,
+        facingBatchId: form.facingSourceType === 'received' ? form.facingBatchId : undefined,
+        printedSheetBatchId: form.facingSourceType === 'printed' ? form.printedSheetBatchId : undefined,
+        sheetsConsumed:Number(form.sheetsConsumed), facingSheetsConsumed:Number(form.facingSheetsConsumed), outputSheetCount:Number(form.outputSheetCount), outputWeightKg:Number(form.outputWeightKg), adhesiveWeightKg:Number(form.adhesiveWeightKg || 0), wasteWeightKg:Number(form.wasteWeightKg || 0), rawMaterialConsumptions:rawMaterialConsumptions.filter(x=>x.materialId&&Number(x.quantity)>0).map(x=>({materialId:x.materialId,quantity:Number(x.quantity)})) });
+      setSuccess('Pasting run ' + result.run.runNumber + ' recorded. Pasted board is now ready for Rotary.');
+      setForm(blankForm()); setRawMaterialConsumptions([]); await refresh();
     } catch(e) { setError(e.response?.data?.message || e.message || 'Pasting failed.'); }
     finally { setSaving(false); }
   };
@@ -58,7 +67,7 @@ export default function SheetPastingPage() {
   const field = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm';
   const label = 'mb-1 block text-xs font-semibold text-slate-600';
   return <div className="mx-auto max-w-6xl space-y-6">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-slate-900">Sheet Pasting</h1><p className="mt-1 text-sm text-slate-500">Worker 2 · Issue 2-ply sheets and Duplex stock received through Stock Inward to create 3-ply sheets.</p></div><button type="button" onClick={refresh} disabled={loading||saving} className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm"><RefreshCw size={15}/> Refresh</button></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-slate-900">Sheet Pasting</h1><p className="mt-1 text-sm text-slate-500">Combine the 2-ply corrugated sheets with printed sheets from the reel-to-sheet stream. Received facing stock remains available as an alternate source.</p></div><button type="button" onClick={refresh} disabled={loading||saving} className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm"><RefreshCw size={15}/> Refresh</button></div>
     {error && <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>}
     {success && <div role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-700">{success}</div>}
     <section className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 space-y-3">
@@ -84,19 +93,9 @@ export default function SheetPastingPage() {
   }))}
 /></div>
       <div><label className={label}>2-ply sheets consumed *</label><input className={field} type="number" min="1" step="1" required value={form.sheetsConsumed} onChange={e=>setForm({...form,sheetsConsumed:e.target.value})}/></div>
-      <div className="md:col-span-2"><label className={label}>Facing material batch *</label><SearchableSelect
-  required
-  value={form.facingBatchId}
-  onChange={value => setForm({ ...form, facingBatchId: value })}
-  placeholder="Search Duplex / facing batch, size or batch number…"
-  selectPlaceholder="Select facing stock"
-  selectClassName={field}
-  options={facing.map(b => ({
-    value: b._id,
-    label: (b.batchNumber || b.materialType) + ' · ' + b.materialType.replace('_', ' + ') + ' · ' + b.lengthInches + ' × ' + b.widthInches + ' in · ' + b.remainingSheets + ' sheets · ' + kg(b.remainingWeightKg).toFixed(2) + ' kg',
-    searchText: [b.batchNumber, b.materialType, b.lengthInches, b.widthInches, b.remainingSheets, kg(b.remainingWeightKg), b.supplierName].join(' ')
-  }))}
-/></div>
+      <div><label className={label}>Face-sheet source *</label><select required className={field} value={form.facingSourceType} onChange={e=>setForm({ ...form, facingSourceType:e.target.value, printedSheetBatchId:'', facingBatchId:'' })}><option value="printed">In-house printed sheets</option><option value="received">Received printed / duplex / khaki</option></select></div>
+      {form.facingSourceType === 'printed' ? <div className="md:col-span-2"><label className={label}>Printed sheet batch *</label><SearchableSelect required value={form.printedSheetBatchId} onChange={value=>setForm({ ...form, printedSheetBatchId:value })} placeholder="Search printed batch or sheet size…" selectPlaceholder="Select printed sheets" selectClassName={field} options={printedBatches.map(b=>({ value:b._id, label:b.batchNumber+' · '+b.lengthInches+' × '+b.widthInches+' in · '+b.remainingSheets+' sheets · '+kg(b.remainingWeightKg).toFixed(2)+' kg', searchText:[b.batchNumber,b.sourceBatchNumber,b.lengthInches,b.widthInches,b.remainingSheets].join(' ') }))}/>{!printedBatches.length&&<p className="mt-1 text-xs text-amber-700">No printed sheets are available. Complete Printing first.</p>}</div>
+      : <div className="md:col-span-2"><label className={label}>Received facing-material batch *</label><SearchableSelect required value={form.facingBatchId} onChange={value=>setForm({ ...form, facingBatchId:value })} placeholder="Search received Duplex / facing batch…" selectPlaceholder="Select received stock" selectClassName={field} options={facing.map(b=>({ value:b._id, label:(b.batchNumber||b.materialType)+' · '+b.materialType.replace('_',' + ')+' · '+b.lengthInches+' × '+b.widthInches+' in · '+b.remainingSheets+' sheets · '+kg(b.remainingWeightKg).toFixed(2)+' kg', searchText:[b.batchNumber,b.materialType,b.lengthInches,b.widthInches,b.remainingSheets,kg(b.remainingWeightKg),b.supplierName].join(' ') }))}/></div>}
       <div><label className={label}>Facing sheets consumed *</label><input className={field} type="number" min="1" step="1" required value={form.facingSheetsConsumed} onChange={e=>setForm({...form,facingSheetsConsumed:e.target.value})}/></div>
       <div><label className={label}>Output 3-ply sheets *</label><input className={field} type="number" min="1" step="1" required value={form.outputSheetCount} onChange={e=>setForm({...form,outputSheetCount:e.target.value})}/></div>
       <div><label className={label}>Output total weight (kg) *</label><input className={field} type="number" min="0.001" step="any" required value={form.outputWeightKg} onChange={e=>setForm({...form,outputWeightKg:e.target.value})}/></div>
