@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { dispatchService } from '../../services/dispatchService';
 import DateRangeFilter from '../../components/DateRangeFilter';
 import { toLocalDateInput } from '../../lib/date';
+import PortalDialog from '../../components/PortalDialog';
 import { partiesService } from '../../services/partiesService';
 import { Truck, Plus, Trash2, Loader2, FileText, Printer, Download, X, Ban } from 'lucide-react';
 import html2canvas from 'html2canvas';
@@ -334,15 +335,15 @@ export default function DispatchPage() {
       )}
 
       {selectedChallan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onClick={() => setSelectedChallan(null)}>
-          <div className="relative w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-end gap-3 border-b border-slate-100 bg-slate-50 px-6 py-3">
+        <PortalDialog labelledBy="dispatch-challan-title" panelClassName="max-w-4xl" onClose={() => setSelectedChallan(null)} preventClose={isDownloading}>
+            <h2 id="dispatch-challan-title" className="sr-only">Delivery challan {selectedChallan.challanNumber}</h2>
+            <div className="flex shrink-0 items-center justify-end gap-3 border-b border-slate-100 bg-slate-50 px-4 py-3 sm:px-6">
               <button onClick={handleDownloadPDF} disabled={isDownloading} className="flex items-center gap-2 rounded-lg bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50">
                 {isDownloading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} {isDownloading ? 'Generating...' : 'Download PDF'}
               </button>
               <button onClick={() => window.print()} className="flex items-center gap-2 rounded-lg bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"><Printer size={16} /> Print</button>
               <div className="h-6 w-px bg-slate-300 mx-2"></div>
-              <button onClick={() => setSelectedChallan(null)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-200 hover:text-slate-700"><X size={20} /></button>
+              <button type="button" onClick={() => setSelectedChallan(null)} disabled={isDownloading} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-200 hover:text-slate-700 disabled:opacity-50" aria-label="Close delivery challan"><X size={20} /></button>
             </div>
 
             <div className="max-h-[80vh] overflow-y-auto bg-slate-100">
@@ -400,8 +401,7 @@ export default function DispatchPage() {
                 </div>
               </div>
             </div>
-          </div>
-        </div>
+        </PortalDialog>
       )}
     </div>
   );
