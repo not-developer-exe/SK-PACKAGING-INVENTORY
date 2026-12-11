@@ -1064,7 +1064,8 @@ test('reel-to-sheet batches can be printed and consumed by in-house pasting', as
   assert.equal(printResponse.status, 201);
   assert.equal(printResponse.data.batch.status, 'available');
   const printedBatch = await PrintedSheetBatch.findById(printResponse.data.batch._id);
-  assert.equal(Number(printedBatch.unitCostPerKg.toString()), 55);
+  const printedCost = printedBatch.unitCostPerKg?.$numberDecimal ?? printedBatch.unitCostPerKg?.toString?.() ?? printedBatch.unitCostPerKg;
+  assert.equal(Number(printedCost), 55);
   const exhaustedCutBatch = await CutSheetBatch.findById(cutBatch._id);
   assert.equal(exhaustedCutBatch.remainingSheets, 0);
   assert.equal(exhaustedCutBatch.status, 'consumed');
