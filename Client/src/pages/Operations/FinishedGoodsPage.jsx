@@ -5,6 +5,7 @@ import {
   Search, ChevronDown, ChevronRight, Boxes, ClipboardCheck, AlertTriangle,
   X, CalendarDays, UserRound, Ruler, IndianRupee, Package
 } from 'lucide-react';
+import PortalDialog from '../../components/PortalDialog';
 
 const number = value => Number(value?.$numberDecimal ?? value ?? 0);
 const qty = value => number(value).toLocaleString('en-IN', { maximumFractionDigits: 0 });
@@ -108,12 +109,19 @@ export default function FinishedGoodsPage() {
   }, [filteredRows]);
 
   const openQualityDialog = (row, qualityStatus) => {
+    setError('');
     setQcDialog({ row, qualityStatus, qualityNotes: row.qualityNotes || '' });
+  };
+
+  const closeQualityDialog = () => {
+    if (updating) return;
+    setQcDialog(null);
+    setError('');
   };
 
   const updateQuality = async event => {
     event.preventDefault();
-    if (!qcDialog) return;
+    if (!qcDialog || updating) return;
     const { row, qualityStatus, qualityNotes } = qcDialog;
     if (qualityStatus === 'rejected' && !qualityNotes.trim()) {
       setError('Please enter a reason before rejecting this batch.');
@@ -224,13 +232,14 @@ export default function FinishedGoodsPage() {
           </div>}
       </section>
 
-      {qcDialog && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-        <form onSubmit={updateQuality} className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
-          <div className="flex items-start justify-between border-b border-slate-100 p-5"><div><p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Quality inspection</p><h2 className="mt-1 text-lg font-bold text-slate-900">{qcDialog.qualityStatus === 'approved' ? 'Approve batch' : 'Reject batch'}</h2><p className="mt-1 text-sm text-slate-500">{qcDialog.row.batchNumber} · {qcDialog.row.itemName}</p></div><button type="button" onClick={() => setQcDialog(null)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100" aria-label="Close"><X size={18}/></button></div>
-          <div className="space-y-2 p-5"><label className="block text-sm font-semibold text-slate-700">{qcDialog.qualityStatus === 'approved' ? 'Inspection note (optional)' : 'Reason for rejection *'}</label><textarea rows="4" required={qcDialog.qualityStatus === 'rejected'} value={qcDialog.qualityNotes} onChange={event => setQcDialog(current => ({ ...current, qualityNotes: event.target.value }))} placeholder={qcDialog.qualityStatus === 'approved' ? 'Record any inspection observations…' : 'Explain why this batch failed inspection…'} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"/></div>
-          <div className="flex justify-end gap-2 border-t border-slate-100 p-5"><button type="button" onClick={() => setQcDialog(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Cancel</button><button disabled={Boolean(updating)} className={'rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60 ' + (qcDialog.qualityStatus === 'approved' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700')}>{updating ? 'Saving…' : qcDialog.qualityStatus === 'approved' ? 'Approve batch' : 'Confirm rejection'}</button></div>
+      {qcDialog && <PortalDialog labelledBy="finished-goods-qc-title" panelClassName="max-w-lg" onClose={closeQualityDialog} preventClose={Boolean(updating)}>
+        <form onSubmit={updateQuality} className="min-h-0 flex-1 overflow-y-auto erp-scrollbar">
+          <div className="flex items-start justify-between border-b border-slate-100 p-5"><div><p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Quality inspection</p><h2 id="finished-goods-qc-title" className="mt-1 text-lg font-bold text-slate-900">{qcDialog.qualityStatus === 'approved' ? 'Approve batch' : 'Reject batch'}</h2><p className="mt-1 text-sm text-slate-500">{qcDialog.row.batchNumber} · {qcDialog.row.itemName}</p></div><button type="button" onClick={closeQualityDialog} disabled={Boolean(updating)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 disabled:opacity-50" aria-label="Close"><X size={18}/></button></div>
+          {error && <div role="alert" className="mx-5 mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+          <div className="space-y-2 p-5"><label htmlFor="finished-goods-qc-notes" className="block text-sm font-semibold text-slate-700">{qcDialog.qualityStatus === 'approved' ? 'Inspection note (optional)' : 'Reason for rejection *'}</label><textarea id="finished-goods-qc-notes" rows="4" maxLength="500" required={qcDialog.qualityStatus === 'rejected'} value={qcDialog.qualityNotes} onChange={event => setQcDialog(current => ({ ...current, qualityNotes: event.target.value }))} placeholder={qcDialog.qualityStatus === 'approved' ? 'Record any inspection observations…' : 'Explain why this batch failed inspection…'} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"/></div>
+          <div className="sticky bottom-0 flex justify-end gap-2 border-t border-slate-100 bg-white p-5"><button type="button" onClick={closeQualityDialog} disabled={Boolean(updating)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-50">Cancel</button><button disabled={Boolean(updating)} className={'rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60 ' + (qcDialog.qualityStatus === 'approved' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700')}>{updating ? 'Saving…' : qcDialog.qualityStatus === 'approved' ? 'Approve batch' : 'Confirm rejection'}</button></div>
         </form>
-      </div>}
+      </PortalDialog>}
     </div>
   );
 }
