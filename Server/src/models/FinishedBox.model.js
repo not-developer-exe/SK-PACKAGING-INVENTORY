@@ -54,7 +54,7 @@ const finishedBoxSchema = new mongoose.Schema({
   status: { type: String, enum: ['available', 'dispatched', 'voided'], default: 'available' },
   voidedAt: { type: Date },
   voidReason: { type: String, trim: true, maxlength: 500 },
-  voidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
+  voidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   manufacturedAt: { type: Date, default: Date.now },
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true });
