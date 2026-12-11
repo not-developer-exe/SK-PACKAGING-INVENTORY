@@ -250,12 +250,12 @@ export default function ConversionPage() {
           </div>
           {rawMaterialConsumptions.map((line, index) => {
             const selected = rawMaterials.find(m => m._id === line.materialId);
-            return <div key={index} className="grid grid-cols-12 gap-2">
-              <select value={line.materialId} onChange={e => { const next=[...rawMaterialConsumptions]; next[index]={...next[index],materialId:e.target.value}; setRawMaterialConsumptions(next); }} className="col-span-7 rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm">
+            return <div key={index} className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-12">
+              <select value={line.materialId} onChange={e => { const next=[...rawMaterialConsumptions]; next[index]={...next[index],materialId:e.target.value}; setRawMaterialConsumptions(next); }} className="min-w-0 rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm sm:col-span-7">
                 <option value="">Select raw material</option>{rawMaterials.map(m=><option key={m._id} value={m._id}>{m.code} · {m.name} ({m.currentQty} {m.uom} available)</option>)}
               </select>
-              <div className="col-span-4"><input type="number" min="0.000001" step="any" required value={line.quantity} onChange={e=>{const next=[...rawMaterialConsumptions];next[index]={...next[index],quantity:e.target.value};setRawMaterialConsumptions(next);}} placeholder={selected ? "Quantity ("+selected.uom+")" : "Quantity"} className="w-full rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm"/><p className="mt-1 text-[11px] text-amber-800">{selected ? "Rate ₹"+Number(selected.averageRate||0).toFixed(2)+" / "+selected.uom : "Choose a material first"}</p></div>
-              <button type="button" onClick={()=>setRawMaterialConsumptions(rawMaterialConsumptions.filter((_,i)=>i!==index))} className="col-span-1 text-red-600">×</button>
+              <div className="min-w-0 sm:col-span-4"><input type="number" min="0.000001" step="any" required value={line.quantity} onChange={e=>{const next=[...rawMaterialConsumptions];next[index]={...next[index],quantity:e.target.value};setRawMaterialConsumptions(next);}} placeholder={selected ? "Quantity ("+selected.uom+")" : "Quantity"} className="w-full rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm"/><p className="mt-1 text-[11px] text-amber-800">{selected ? "Rate ₹"+Number(selected.averageRate||0).toFixed(2)+" / "+selected.uom : "Choose a material first"}</p></div>
+              <button type="button" onClick={()=>setRawMaterialConsumptions(rawMaterialConsumptions.filter((_,i)=>i!==index))} className="justify-self-start rounded-lg px-2 py-1 text-sm text-red-600 hover:bg-red-50 sm:col-span-1">Remove</button>
             </div>;
           })}
           {!rawMaterials.length && <p className="text-xs text-amber-800">No active raw materials available. Add stock in Raw Material Stock first.</p>}
