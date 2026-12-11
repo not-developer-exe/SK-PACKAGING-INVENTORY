@@ -9,7 +9,7 @@ const auditLogSchema = new mongoose.Schema({
   entityLabel: { type: String, trim: true },
   actorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   actorName: { type: String, trim: true },
-  actorRole: { type: String, enum: ['admin', 'accountant'], required: true },
+  actorRole: { type: String, enum: ['admin', 'accountant', 'manager', 'office_staff', 'worker'], required: true },
   summary: { type: String, required: true, trim: true },
   metadata: { type: mongoose.Schema.Types.Mixed, default: {} }
 }, { timestamps: true });
