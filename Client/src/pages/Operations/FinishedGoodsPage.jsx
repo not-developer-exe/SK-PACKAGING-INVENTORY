@@ -6,6 +6,7 @@ import {
   X, CalendarDays, UserRound, Ruler, IndianRupee, Package
 } from 'lucide-react';
 import PortalDialog from '../../components/PortalDialog';
+import FactoryJobActions from '../../components/FactoryJobActions';
 
 const number = value => Number(value?.$numberDecimal ?? value ?? 0);
 const qty = value => number(value).toLocaleString('en-IN', { maximumFractionDigits: 0 });
@@ -211,6 +212,7 @@ export default function FinishedGoodsPage() {
                       const busy = updating === row._id;
                       return <article key={row._id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                         <div className="flex flex-wrap items-start justify-between gap-3">
+                          {row.factoryBatchId && <FactoryJobActions stage="stitching" job={row.factoryBatchId} label={row.batchNumber + ' · Stitching'} onChanged={load} compact/>}
                           <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Finished goods batch</p><h3 className="mt-1 text-base font-bold text-slate-900">{row.batchNumber}</h3><p className="mt-1 inline-flex items-center gap-1.5 text-xs text-slate-500"><CalendarDays size={13}/>{dateLabel(row.manufacturedAt)}</p></div>
                           <span className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold ring-1 ring-inset ' + statusStyle(status)}>{status === 'approved' ? <CheckCircle2 size={13}/> : status === 'rejected' ? <XCircle size={13}/> : <Clock3 size={13}/>} {statusLabel(status)}</span>
                         </div>
