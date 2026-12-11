@@ -48,8 +48,11 @@ export default function OpeningStockPage() {
 
   const submit = async (event) => {
     event.preventDefault();
+    if (saving) return;
     setError('');
     setSuccess('');
+    if (!date || reason.trim().length < 5) { setError('Choose an adjustment date and enter a reason of at least 5 characters.'); return; }
+    if (!lines.length || lines.length > 100) { setError('Add between 1 and 100 reel specifications.'); return; }
     const payloadLines = lines.map(line => ({
       reelWidthInches: Number(line.reelWidthInches),
       bf: Number(line.bf),
@@ -59,15 +62,23 @@ export default function OpeningStockPage() {
       ratePerKg: Number(line.ratePerKg),
       weightSource: line.weightSource
     }));
-    if (payloadLines.some(line => !line.reelWeightsKg.length || line.reelWeightsKg.some(weight => !Number.isFinite(weight) || weight <= 0))) {
-      setError('Enter each physical reel weight in kg, separated by commas. Example: 185.5, 192, 177.25');
+    const invalidSpec = payloadLines.some(line =>
+      ![line.reelWidthInches, line.bf, line.gsm].every(value => Number.isFinite(value) && value > 0)
+      || !Number.isFinite(line.ratePerKg) || line.ratePerKg < 0
+      || !['Natural', 'GY'].includes(line.quality)
+      || !['verified', 'estimated'].includes(line.weightSource)
+      || !line.reelWeightsKg.length
+      || line.reelWeightsKg.some(weight => !Number.isFinite(weight) || weight <= 0)
+    );
+    if (invalidSpec) {
+      setError('Check each specification: width, BF, GSM and every reel weight must be positive; rate must be non-negative.');
       return;
     }
     setSaving(true);
     try {
       const result = await axiosClient.post('/controls/opening-stock', {
         adjustmentDate: date,
-        reason,
+        reason: reason.trim(),
         lines: payloadLines
       });
       setSuccess(result.data.message + ' Reference: ' + result.data.adjustment.adjustmentNumber);
@@ -162,7 +173,7 @@ export default function OpeningStockPage() {
         ))}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <button type="button" onClick={() => setLines(current => [...current, blankLine()])} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700">+ Add specification</button>
+          <button type="button" onClick={() => setLines(current => current.length >= 100 ? current : [...current, blankLine()])} disabled={lines.length >= 100} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700">+ Add specification</button>
           <div className="text-right text-sm text-slate-600">{totalReels} reels · {totalWeight.toFixed(2)} kg estimated</div>
         </div>
         {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}

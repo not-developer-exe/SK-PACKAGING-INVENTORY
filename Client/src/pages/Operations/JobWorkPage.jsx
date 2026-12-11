@@ -10,8 +10,34 @@ export default function JobWorkPage(){
  const [batches,setBatches]=useState([]),[cutBatches,setCutBatches]=useState([]),[orders,setOrders]=useState([]),[processors,setProcessors]=useState([]),[reconciliationTotals,setReconciliationTotals]=useState({}),[issue,setIssue]=useState(issueBlank),[ret,setRet]=useState(returnBlank),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const load=async()=>{const [a,b,c]=await Promise.all([axiosClient.get('/pasting/facing-material'),axiosClient.get('/job-work'),axiosClient.get('/job-work/reconciliation')]);setBatches(a.data.batches||[]);setCutBatches(b.data.cutSheetBatches||[]);setOrders(b.data.orders||[]);setProcessors(c.data.processors||[]);setReconciliationTotals(c.data.totals||{});};
  useEffect(()=>{load().catch(e=>setError(e.message));},[]);
- const submitIssue=async e=>{e.preventDefault();setBusy(true);setError('');try{await axiosClient.post('/job-work/issue',issue);setIssue(issueBlank);await load();}catch(e){setError(e.response?.data?.message||e.message);}finally{setBusy(false);}};
- const submitReturn=async e=>{e.preventDefault();setBusy(true);setError('');try{await axiosClient.post('/job-work/return',ret);setRet({...returnBlank,orderId:ret.orderId});await load();}catch(e){setError(e.response?.data?.message||e.message);}finally{setBusy(false);}};
+ const submitIssue=async e=>{
+  e.preventDefault();
+  if(busy) return;
+  const issuedSheets=Number(issue.issuedSheets);
+  if(!issue.jobWorkerName.trim()||!issue.inputBatchId){setError('Enter the job-worker name and select the source stock batch.');return;}
+  if(!Number.isInteger(issuedSheets)||issuedSheets<1){setError('Sheets to issue must be a whole number greater than zero.');return;}
+  if(issue.expectedReturnDate&&issue.expectedReturnDate<issue.issueDate){setError('Expected return date cannot be earlier than the issue date.');return;}
+  setBusy(true);setError('');
+  try{await axiosClient.post('/job-work/issue',{...issue,jobWorkerName:issue.jobWorkerName.trim(),issuedSheets});setIssue({...issueBlank,issueDate:today()});await load();}
+  catch(e){setError(e.response?.data?.message||e.message||'Unable to issue job-work stock.');}
+  finally{setBusy(false);}
+ };
+ const submitReturn=async e=>{
+  e.preventDefault();
+  if(busy) return;
+  const sheetsReturned=Number(ret.sheetsReturned);
+  const weightReturnedKg=Number(ret.weightReturnedKg);
+  const wastageSheets=Number(ret.wastageSheets||0);
+  const wastageWeightKg=Number(ret.wastageWeightKg||0);
+  const jobCharges=Number(ret.jobCharges||0);
+  if(!ret.orderId){setError('Select the open job-work order being returned.');return;}
+  if(!Number.isInteger(sheetsReturned)||sheetsReturned<1||!Number.isInteger(wastageSheets)||wastageSheets<0){setError('Good and wastage sheet quantities must be valid whole numbers.');return;}
+  if(!Number.isFinite(weightReturnedKg)||weightReturnedKg<=0||!Number.isFinite(wastageWeightKg)||wastageWeightKg<0||!Number.isFinite(jobCharges)||jobCharges<0){setError('Returned weight must be positive; wastage weight and job charges cannot be negative.');return;}
+  setBusy(true);setError('');
+  try{await axiosClient.post('/job-work/return',{...ret,sheetsReturned,weightReturnedKg,wastageSheets,wastageWeightKg,jobCharges});setRet({...returnBlank,returnDate:today(),orderId:ret.orderId});await load();}
+  catch(e){setError(e.response?.data?.message||e.message||'Unable to receive job-work stock.');}
+  finally{setBusy(false);}
+ };
  const openOrders=orders.filter(o=>['issued','partial_return'].includes(o.status));
  return <div className="space-y-6">
   <div><h1 className="text-2xl font-bold text-slate-900">External Job Work</h1><p className="mt-1 text-sm text-slate-500">Issue cut-sheet or pre-cut facing batches to printers/processors, receive processed stock, and allocate material cost plus job charges to returned batches. Job-workers are maintained separately from suppliers.</p></div>

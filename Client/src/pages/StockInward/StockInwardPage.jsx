@@ -5,6 +5,7 @@ import { pastingService } from '../../services/pastingService';
 import { partiesService } from '../../services/partiesService';
 import DateRangeFilter from '../../components/DateRangeFilter';
 import { toLocalDateInput } from '../../lib/date';
+import PortalDialog from '../../components/PortalDialog';
 
 const blankReelLine = () => ({ reelWidthInches: '', bf: '', gsm: '', quality: 'Natural', reelCount: '', totalWeightKg: '', ratePerKg: '', freightCharges: 0, otherCharges: 0, supplierBatchRef: '', reelWeightsKg: '' });
 const blankDuplex = () => ({ lengthInches: '', widthInches: '', sheetCount: '', totalWeightKg: '', ratePerKg: '', supplierName: '', inwardDate: toLocalDateInput(), notes: '' });
@@ -42,7 +43,6 @@ export default function StockInwardPage() {
       setReceipts(recData || []);
       setSuppliers(supData || []);
       setDuplexBatches((batches || []).filter(batch => batch.materialType === 'duplex'));
-      setSupplierId(current => current || supData?.[0]?._id || '');
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Unable to load stock inward data.');
     } finally {
@@ -77,22 +77,45 @@ export default function StockInwardPage() {
     setLines(current => current.map((line, i) => i === index ? { ...line, [field]: value } : line));
   };
 
-  const closeModal = () => {
+  const closeModal = (force = false) => {
+    if (submitting && !force) return;
     setShowModal(false);
     setError('');
   };
 
   const submitReel = async event => {
     event.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
     setError('');
     setSuccess('');
     try {
       if (!supplierId) throw new Error('Select a supplier before saving the reel receipt.');
       if (!invoiceReference.trim()) throw new Error('Enter the supplier invoice reference.');
-      for (const line of lines) {
-        if (!line.reelWidthInches || !line.bf || !line.gsm || !line.reelCount || !line.totalWeightKg || !line.ratePerKg) {
+      if (!receiptDate || !lines.length) throw new Error('Select a receipt date and add at least one reel specification.');
+      for (const [index, line] of lines.entries()) {
+        const width = Number(line.reelWidthInches);
+        const bf = Number(line.bf);
+        const gsm = Number(line.gsm);
+        const reelCount = Number(line.reelCount);
+        const totalWeightKg = Number(line.totalWeightKg);
+        const ratePerKg = Number(line.ratePerKg);
+        const freightCharges = Number(line.freightCharges || 0);
+        const otherCharges = Number(line.otherCharges || 0);
+        if ([line.reelWidthInches, line.bf, line.gsm, line.reelCount, line.totalWeightKg, line.ratePerKg].some(value => value === '')) {
           throw new Error('Complete all required fields in each reel specification.');
+        }
+        if (![width, bf, gsm, totalWeightKg].every(value => Number.isFinite(value) && value > 0) || !Number.isInteger(reelCount) || reelCount < 1) {
+          throw new Error('Specification ' + (index + 1) + ': width, BF, GSM and weight must be positive, and reel quantity must be a whole number.');
+        }
+        if (!Number.isFinite(ratePerKg) || ratePerKg < 0 || !Number.isFinite(freightCharges) || freightCharges < 0 || !Number.isFinite(otherCharges) || otherCharges < 0) {
+          throw new Error('Specification ' + (index + 1) + ': rates and extra charges cannot be negative or invalid.');
+        }
+        if (line.reelWeightsKg.trim()) {
+          const weights = line.reelWeightsKg.split(',').map(value => Number(value.trim()));
+          if (weights.length !== reelCount || weights.some(value => !Number.isFinite(value) || value <= 0)) {
+            throw new Error('Specification ' + (index + 1) + ': enter one positive individual weight for every reel, separated by commas.');
+          }
         }
       }
       await inwardService.createDraft({
@@ -117,7 +140,7 @@ export default function StockInwardPage() {
       setInvoiceReference('');
       setNotes('');
       setLines([blankReelLine()]);
-      closeModal();
+      closeModal(true);
       await load({ from, to, supplierId: supplierFilter });
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Unable to save reel inward.');
@@ -128,6 +151,7 @@ export default function StockInwardPage() {
 
   const submitDuplex = async event => {
     event.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
     setError('');
     setSuccess('');
@@ -143,13 +167,16 @@ export default function StockInwardPage() {
         inwardDate: duplex.inwardDate,
         notes: duplex.notes.trim()
       };
-      if (!payload.lengthInches || !payload.widthInches || !payload.sheetCount || !payload.totalWeightKg || duplex.ratePerKg === '') {
-        throw new Error('Complete the Duplex size, quantity, weight and rate.');
+      if (!duplex.lengthInches || !duplex.widthInches || !duplex.sheetCount || !duplex.totalWeightKg || duplex.ratePerKg === '' || !payload.inwardDate) {
+        throw new Error('Complete the Duplex date, size, quantity, weight and rate.');
+      }
+      if (![payload.lengthInches, payload.widthInches, payload.totalWeightKg].every(value => Number.isFinite(value) && value > 0) || !Number.isInteger(payload.sheetCount) || payload.sheetCount < 1 || !Number.isFinite(payload.ratePerKg) || payload.ratePerKg < 0) {
+        throw new Error('Duplex dimensions and weight must be positive, sheet quantity must be a whole number, and rate cannot be negative.');
       }
       const batch = await pastingService.receiveFacingMaterial(payload);
       setSuccess('Duplex received into stock as batch ' + batch.batchNumber + '.');
       setDuplex(blankDuplex());
-      closeModal();
+      closeModal(true);
       await load({ from, to, supplierId: supplierFilter });
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Unable to receive Duplex stock.');
@@ -248,10 +275,9 @@ export default function StockInwardPage() {
         </div>
       </section>
 
-      {showModal && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-3 sm:p-6">
-        <div className="my-auto max-h-[94vh] w-full max-w-5xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
-          <div className="sticky top-0 z-10 flex items-start justify-between border-b border-slate-100 bg-white p-5"><div><h2 className="text-lg font-bold text-slate-900">New stock inward</h2><p className="mt-1 text-sm text-slate-500">Choose the material category, then enter its purchase details.</p></div><button type="button" onClick={closeModal} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close"><X size={19}/></button></div>
-          <div className="space-y-5 p-5">
+      {showModal && <PortalDialog labelledBy="stock-inward-title" panelClassName="max-w-5xl" onClose={closeModal} preventClose={submitting}>
+          <div className="flex shrink-0 items-start justify-between border-b border-slate-100 bg-white p-5"><div><h2 id="stock-inward-title" className="text-lg font-bold text-slate-900">New stock inward</h2><p className="mt-1 text-sm text-slate-500">Choose the material category, then enter its purchase details.</p></div><button type="button" onClick={closeModal} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close"><X size={19}/></button></div>
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5 erp-scrollbar">
             <div><p className={label}>Material type</p><div className="flex items-center gap-3">
               <span className={mode === 'reel' ? 'text-sm font-bold text-blue-700' : 'text-sm font-medium text-slate-400'}>Reel</span>
               <button type="button" role="switch" aria-label="Switch between Reel and Duplex inward" aria-checked={mode === 'duplex'} onClick={() => { setMode(mode === 'reel' ? 'duplex' : 'reel'); setError(''); }} className={'relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ' + (mode === 'duplex' ? 'bg-violet-700' : 'bg-blue-700')}>
@@ -262,7 +288,7 @@ export default function StockInwardPage() {
             {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
             {mode === 'reel' ? <form onSubmit={submitReel} className="space-y-5">
               <div className="grid gap-3 sm:grid-cols-3">
-                <div><label className={label}>Supplier *</label><select required value={supplierId} onChange={event => setSupplierId(event.target.value)} className={field}><option value="">Select supplier</option>{suppliers.map(supplier => <option key={supplier._id} value={supplier._id}>{supplier.name}</option>)}</select></div>
+                <div><label className={label}>Supplier *</label><select required value={supplierId} onChange={event => setSupplierId(event.target.value)} className={field}><option value="">Select supplier</option>{suppliers.map(supplier => <option key={supplier._id} value={supplier._id}>{supplier.name}</option>)}</select>{!suppliers.length && <p className="mt-1 text-xs text-amber-700">Add a supplier in Party Master before receiving reel stock.</p>}</div>
                 <div><label className={label}>Invoice reference *</label><input required value={invoiceReference} onChange={event => setInvoiceReference(event.target.value)} placeholder="Supplier invoice number" className={field}/></div>
                 <div><label className={label}>Receipt date *</label><input required type="date" value={receiptDate} onChange={event => setReceiptDate(event.target.value)} className={field}/></div>
               </div>
@@ -303,8 +329,7 @@ export default function StockInwardPage() {
               <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={closeModal} className={button + ' border border-slate-200 text-slate-700 hover:bg-slate-50'}>Cancel</button><button disabled={submitting} className={button + ' inline-flex items-center gap-2 bg-violet-700 text-white hover:bg-violet-800'}>{submitting && <Loader2 size={16} className="animate-spin"/>}Receive Duplex stock</button></div>
             </form>}
           </div>
-        </div>
-      </div>}
+      </PortalDialog>}
     </div>
   );
 }

@@ -54,7 +54,7 @@ export default function ProductionPage() {
         ? { ...line, sourceType: (issueOptions.data.tukdes || []).length ? 'tukde' : 'reel' }
         : line));
       setProductionRuns(runs);
-      setRawMaterials(materials.data.materials || []);
+      setRawMaterials((materials.data.materials || []).filter(material => material.uom !== 'pending'));
     } catch (err) {
       console.error('Error fetching reels:', err);
     } finally {
@@ -68,8 +68,21 @@ export default function ProductionPage() {
   
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
     setSuccess('');
+    if (!runDate || !operatorName.trim()) { setError('Select a production date and enter the operator name.'); return; }
+    if (inputReels.length < 2 || inputReels.some(line => !line.reelId || !Number.isFinite(Number(line.requestedWidthInches)) || Number(line.requestedWidthInches) <= 0 || !Number.isFinite(Number(line.weightConsumedKg)) || Number(line.weightConsumedKg) <= 0)) { setError('Select each source lot and enter a positive required width and consumed weight.'); return; }
+    if (!outputSheets.length || outputSheets.some(line => !Number.isFinite(Number(line.lengthInches)) || Number(line.lengthInches) <= 0 || !Number.isFinite(Number(line.widthInches)) || Number(line.widthInches) <= 0 || !Number.isInteger(Number(line.sheetCount)) || Number(line.sheetCount) < 1 || !Number.isFinite(Number(line.totalWeightKg)) || Number(line.totalWeightKg) <= 0)) { setError('Each output row needs positive dimensions, a whole sheet quantity and a positive total weight.'); return; }
+    const invalidConsumption = rawMaterialConsumptions.some(line => {
+      if (!line.materialId && !line.quantity) return false;
+      const quantity = Number(line.quantity);
+      return !line.materialId || !Number.isFinite(quantity) || quantity <= 0;
+    });
+    if (invalidConsumption) {
+      setError('For each added raw material, select an item and enter a quantity greater than zero, or remove the unused row.');
+      return;
+    }
 
     try {
       setSubmitting(true);
@@ -156,19 +169,19 @@ export default function ProductionPage() {
         <section className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div><h2 className="text-lg font-semibold text-emerald-900">Raw materials consumed in this run</h2><p className="text-xs text-emerald-800">Optional · quantities are entered in each material's registered unit and deducted when this production run is saved.</p></div>
-            <button type="button" onClick={() => setRawMaterialConsumptions([...rawMaterialConsumptions, { materialId: '', quantity: '' }])} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800">+ Add material</button>
+            <button type="button" onClick={() => setRawMaterialConsumptions(current => [...current, { materialId: '', quantity: '' }])} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800">+ Add material</button>
           </div>
           {rawMaterialConsumptions.map((line, index) => {
             const selected = rawMaterials.find(m => m._id === line.materialId);
-            return <div key={index} className="grid grid-cols-12 gap-2">
-              <select value={line.materialId} onChange={e => { const next=[...rawMaterialConsumptions]; next[index]={...next[index],materialId:e.target.value}; setRawMaterialConsumptions(next); }} className="col-span-7 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm">
+            return <div key={index} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+              <select value={line.materialId} onChange={e => { const next=[...rawMaterialConsumptions]; next[index]={...next[index],materialId:e.target.value}; setRawMaterialConsumptions(next); }} required className="min-w-0 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm sm:col-span-7">
                 <option value="">Select raw material</option>{rawMaterials.map(m=><option key={m._id} value={m._id}>{m.code} · {m.name} ({m.currentQty} {m.uom} available)</option>)}
               </select>
-              <div className="col-span-4"><input type="number" min="0.000001" step="any" required value={line.quantity} onChange={e=>{const next=[...rawMaterialConsumptions];next[index]={...next[index],quantity:e.target.value};setRawMaterialConsumptions(next);}} placeholder={selected ? 'Quantity ('+selected.uom+')' : 'Quantity'} className="w-full rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm"/><p className="mt-1 text-[11px] text-emerald-800">{selected ? 'Rate ₹'+Number(selected.averageRate||0).toFixed(2)+' / '+selected.uom : 'Choose a material first'}</p></div>
-              <button type="button" onClick={()=>setRawMaterialConsumptions(rawMaterialConsumptions.filter((_,i)=>i!==index))} className="col-span-1 text-red-600">×</button>
+              <div className="min-w-0 sm:col-span-4"><input type="number" min="0.000001" step="any" required value={line.quantity} onChange={e=>{const next=[...rawMaterialConsumptions];next[index]={...next[index],quantity:e.target.value};setRawMaterialConsumptions(next);}} placeholder={selected ? 'Quantity ('+selected.uom+')' : 'Quantity'} className="w-full rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm"/><p className="mt-1 text-[11px] text-emerald-800">{selected ? 'Rate ₹'+Number(selected.averageRate||0).toFixed(2)+' / '+selected.uom : 'Choose a material first'}</p></div>
+              <button type="button" onClick={()=>setRawMaterialConsumptions(rawMaterialConsumptions.filter((_,i)=>i!==index))} className="justify-self-start rounded-lg px-2 py-1 text-sm text-red-600 hover:bg-red-50 sm:col-span-1">Remove</button>
             </div>;
           })}
-          {!rawMaterials.length && <p className="text-xs text-amber-700">No active raw materials found. Add materials and record their inward stock in Raw Material Stock first.</p>}
+          {!rawMaterials.length && <p className="text-xs text-amber-700">No raw materials with confirmed units are available. Confirm pending units or add materials and record inward stock in Raw Material Stock first.</p>}
         </section>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -272,14 +285,14 @@ export default function ProductionPage() {
 
             <div className="space-y-4">
               {outputSheets.map((out, idx) => (
-                <div key={idx} className="grid grid-cols-5 gap-2 relative border-b border-blue-100 pb-3 last:border-0">
-                  <div className="col-span-2 sm:col-span-1">
+                <div key={idx} className="relative grid grid-cols-1 gap-2 border-b border-blue-100 pb-3 last:border-0 sm:grid-cols-5">
+                  <div className="col-span-1">
                     <label className="text-xs text-slate-500">Ply</label>
                     <select value={out.ply} onChange={e => { const newOut = [...outputSheets]; newOut[idx].ply = e.target.value; setOutputSheets(newOut); }} className="w-full rounded-lg border border-blue-200 px-2 py-1.5 text-sm bg-white outline-none focus:border-blue-400">
                       <option value="2">2 Ply intermediate</option>
                     </select>
                   </div>
-                  <div className="col-span-3 sm:col-span-1">
+                  <div className="col-span-1">
                     <label className="text-xs text-slate-500">L x W (in)</label>
                     <div className="flex items-center gap-1">
                       <input type="number" required placeholder="L" value={out.lengthInches} onChange={e => { const newOut = [...outputSheets]; newOut[idx].lengthInches = e.target.value; setOutputSheets(newOut); }} className="w-full rounded-lg border border-blue-200 px-2 py-1.5 text-sm bg-white" />
@@ -291,7 +304,7 @@ export default function ProductionPage() {
                     <label className="text-xs text-slate-500">Qty</label>
                     <input type="number" required placeholder="Sheets" value={out.sheetCount} onChange={e => { const newOut = [...outputSheets]; newOut[idx].sheetCount = e.target.value; setOutputSheets(newOut); }} className="w-full rounded-lg border border-blue-200 px-2 py-1.5 text-sm bg-white" />
                   </div>
-                  <div className="col-span-2 sm:col-span-2 flex items-end gap-2">
+                  <div className="col-span-1 flex items-end gap-2 sm:col-span-2">
                     <div className="flex-1">
                       <label className="text-xs text-slate-500">Total Wt (kg)</label>
                       <input type="number" step="any" required placeholder="Weight" value={out.totalWeightKg} onChange={e => { const newOut = [...outputSheets]; newOut[idx].totalWeightKg = e.target.value; setOutputSheets(newOut); }} className="w-full rounded-lg border border-blue-200 px-2 py-1.5 text-sm bg-white" />

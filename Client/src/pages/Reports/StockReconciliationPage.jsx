@@ -45,17 +45,31 @@ export default function StockReconciliationPage() {
 
   const submit = async (event) => {
     event.preventDefault();
+    if (saving) return;
     setError('');
     setSuccess('');
+    if (!date || reason.trim().length < 5) {
+      setError('Choose a count date and enter a reason of at least 5 characters.');
+      return;
+    }
     if (!entered.length) {
       setError('Enter a physical count for at least one reel.');
+      return;
+    }
+    const invalidCount = entered.some(([reelId, value]) => {
+      const reel = reels.find(item => item._id === reelId);
+      const physicalWeight = Number(value);
+      return !reel || !Number.isFinite(physicalWeight) || physicalWeight < 0 || physicalWeight > Number(reel.originalWeightKg || 0);
+    });
+    if (invalidCount) {
+      setError('Each physical count must be from zero up to that reel’s original received weight.');
       return;
     }
     setSaving(true);
     try {
       const { data } = await axiosClient.post('/controls/stock-reconciliation', {
         countedAt: date,
-        reason,
+        reason: reason.trim(),
         lines: entered.map(([reelId, countedWeightKg]) => ({ reelId, countedWeightKg: Number(countedWeightKg) }))
       });
       setSuccess(data.message + ' Reference: ' + data.reconciliation.reconciliationNumber);

@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { dispatchService } from '../../services/dispatchService';
 import DateRangeFilter from '../../components/DateRangeFilter';
 import { toLocalDateInput } from '../../lib/date';
+import PortalDialog from '../../components/PortalDialog';
 import { partiesService } from '../../services/partiesService';
 import { Truck, Plus, Trash2, Loader2, FileText, Printer, Download, X, Ban } from 'lucide-react';
 import html2canvas from 'html2canvas';
@@ -58,6 +59,9 @@ export default function DispatchPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
+    if (!dispatchDate || !customerId) { window.alert('Select the dispatch date and customer.'); return; }
+    if (!dispatchBoxes.length || dispatchBoxes.some(line => !line.boxId || !Number.isInteger(Number(line.dispatchQuantity)) || Number(line.dispatchQuantity) < 1)) { window.alert('Select a finished-goods item and enter a whole dispatch quantity for every line.'); return; }
     setSubmitting(true);
 
     try {
@@ -100,6 +104,9 @@ export default function DispatchPage() {
 
   const handleManualSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
+    if (!dispatchDate || !customerId) { window.alert('Select the challan date and customer.'); return; }
+    if (!manualItems.length || manualItems.some(line => !line.itemName.trim() || !line.unit.trim() || !Number.isFinite(Number(line.quantity)) || Number(line.quantity) <= 0)) { window.alert('Every manual challan line needs an item description, unit and positive quantity.'); return; }
     setSubmitting(true);
     try {
       const res = await dispatchService.recordManualChallan({
@@ -196,7 +203,7 @@ export default function DispatchPage() {
             <label className="text-sm">Driver name<input value={driverName} onChange={e=>setDriverName(e.target.value)} className="mt-1 w-full rounded-lg border p-2"/></label>
           </div>
           <div className="space-y-3"><div className="flex items-center justify-between"><h3 className="font-semibold">Items</h3><button type="button" onClick={()=>setManualItems(old=>[...old,{itemName:'',description:'',quantity:'1',unit:'Nos'}])} className="rounded-lg border px-3 py-2 text-sm">+ Add line</button></div>
-            {manualItems.map((line,index)=><div key={index} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-12">
+            {manualItems.map((line,index)=><div key={index} className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border p-3 sm:grid-cols-12">
               <input required maxLength="180" placeholder="Item / goods description *" value={line.itemName} onChange={e=>setManualItems(old=>old.map((x,i)=>i===index?{...x,itemName:e.target.value}:x))} className="rounded-lg border p-2 text-sm sm:col-span-4"/>
               <input maxLength="500" placeholder="Additional details" value={line.description} onChange={e=>setManualItems(old=>old.map((x,i)=>i===index?{...x,description:e.target.value}:x))} className="rounded-lg border p-2 text-sm sm:col-span-4"/>
               <input required type="number" min="0.001" step="0.001" placeholder="Qty" value={line.quantity} onChange={e=>setManualItems(old=>old.map((x,i)=>i===index?{...x,quantity:e.target.value}:x))} className="rounded-lg border p-2 text-sm sm:col-span-2"/>
@@ -268,7 +275,7 @@ export default function DispatchPage() {
                         ))}
                       </select>
                     </div>
-                    <div className="w-40">
+                    <div className="w-full sm:w-40">
                       <input type="number" min="1" required placeholder="Qty" value={item.dispatchQuantity} onChange={e => { const newB = [...dispatchBoxes]; newB[idx].dispatchQuantity = e.target.value; setDispatchBoxes(newB); }} className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-400" />
                     </div>
                     {dispatchBoxes.length > 1 && (
@@ -290,7 +297,7 @@ export default function DispatchPage() {
         <div className="space-y-4">
           <div className="flex flex-wrap items-end gap-3"><div className="min-w-56"><label className="mb-1 block text-xs font-medium text-slate-600">Customer</label><select value={customerFilter} onChange={e => setCustomerFilter(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"><option value="">All customers</option>{customers.map(customer => <option key={customer._id} value={customer._id}>{customer.name}</option>)}</select></div><div className="flex-1"><DateRangeFilter from={from} to={to} onFromChange={setFrom} onToChange={setTo} onApply={() => fetchData({ from, to, customerId: customerFilter })} onReset={() => { setFrom(''); setTo(''); setCustomerFilter(''); fetchData({}); }} loading={loading} label="Dispatch date range" /></div></div>
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="w-full text-left text-sm">
+          <table className="w-full min-w-[850px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-5 py-3 font-semibold">Challan No.</th>
@@ -334,15 +341,15 @@ export default function DispatchPage() {
       )}
 
       {selectedChallan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onClick={() => setSelectedChallan(null)}>
-          <div className="relative w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-end gap-3 border-b border-slate-100 bg-slate-50 px-6 py-3">
+        <PortalDialog labelledBy="dispatch-challan-title" panelClassName="max-w-4xl" onClose={() => setSelectedChallan(null)} preventClose={isDownloading}>
+            <h2 id="dispatch-challan-title" className="sr-only">Delivery challan {selectedChallan.challanNumber}</h2>
+            <div className="flex shrink-0 items-center justify-end gap-3 border-b border-slate-100 bg-slate-50 px-4 py-3 sm:px-6">
               <button onClick={handleDownloadPDF} disabled={isDownloading} className="flex items-center gap-2 rounded-lg bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50">
                 {isDownloading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} {isDownloading ? 'Generating...' : 'Download PDF'}
               </button>
               <button onClick={() => window.print()} className="flex items-center gap-2 rounded-lg bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"><Printer size={16} /> Print</button>
               <div className="h-6 w-px bg-slate-300 mx-2"></div>
-              <button onClick={() => setSelectedChallan(null)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-200 hover:text-slate-700"><X size={20} /></button>
+              <button type="button" onClick={() => setSelectedChallan(null)} disabled={isDownloading} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-200 hover:text-slate-700 disabled:opacity-50" aria-label="Close delivery challan"><X size={20} /></button>
             </div>
 
             <div className="max-h-[80vh] overflow-y-auto bg-slate-100">
@@ -400,8 +407,7 @@ export default function DispatchPage() {
                 </div>
               </div>
             </div>
-          </div>
-        </div>
+        </PortalDialog>
       )}
     </div>
   );

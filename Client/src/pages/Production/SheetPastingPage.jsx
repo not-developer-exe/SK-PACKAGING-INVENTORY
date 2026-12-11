@@ -27,14 +27,25 @@ export default function SheetPastingPage() {
       setSheets(allSheets.filter(s => Number(s.ply) === 2 && Number(s.sheetCount) > 0));
       setFacing(batches.filter(b => ['available','partial'].includes(b.status) && Number(b.remainingSheets) > 0));
       setRuns(history);
-      setRawMaterials(materials.data.materials || []);
+      setRawMaterials((materials.data.materials || []).filter(material => material.uom !== 'pending'));
     } catch (e) { setError(e.response?.data?.message || e.message || 'Unable to load pasting data.'); }
     finally { setLoading(false); }
   };
   useEffect(() => { refresh(); }, []);
 
   const submitPasting = async (e) => {
-    e.preventDefault(); setSaving(true); setError(''); setSuccess('');
+    e.preventDefault();
+    if (saving) return;
+    const invalidConsumption = rawMaterialConsumptions.some(line => {
+      if (!line.materialId && !line.quantity) return false;
+      const quantity = Number(line.quantity);
+      return !line.materialId || !Number.isFinite(quantity) || quantity <= 0;
+    });
+    if (invalidConsumption) {
+      setError('For each added raw material, select an item and enter a quantity greater than zero, or remove the unused row.');
+      return;
+    }
+    setSaving(true); setError(''); setSuccess('');
     try {
       const result = await pastingService.recordPasting({ ...form, sheetsConsumed:Number(form.sheetsConsumed), facingSheetsConsumed:Number(form.facingSheetsConsumed), outputSheetCount:Number(form.outputSheetCount), outputWeightKg:Number(form.outputWeightKg), adhesiveWeightKg:Number(form.adhesiveWeightKg || 0), wasteWeightKg:Number(form.wasteWeightKg || 0), rawMaterialConsumptions:rawMaterialConsumptions.filter(x=>x.materialId&&Number(x.quantity)>0).map(x=>({materialId:x.materialId,quantity:Number(x.quantity)})) });
       setSuccess('Pasting run ' + result.run.runNumber + ' recorded. New 3-ply batch is ready for box conversion.');
@@ -47,13 +58,13 @@ export default function SheetPastingPage() {
   const field = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm';
   const label = 'mb-1 block text-xs font-semibold text-slate-600';
   return <div className="mx-auto max-w-6xl space-y-6">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-slate-900">Sheet Pasting</h1><p className="mt-1 text-sm text-slate-500">Worker 2 · Issue 2-ply sheets and Duplex stock received through Stock Inward to create 3-ply sheets.</p></div><button onClick={refresh} className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm"><RefreshCw size={15}/> Refresh</button></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-slate-900">Sheet Pasting</h1><p className="mt-1 text-sm text-slate-500">Worker 2 · Issue 2-ply sheets and Duplex stock received through Stock Inward to create 3-ply sheets.</p></div><button type="button" onClick={refresh} disabled={loading||saving} className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm"><RefreshCw size={15}/> Refresh</button></div>
     {error && <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>}
     {success && <div role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-700">{success}</div>}
     <section className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold text-emerald-900">Raw materials consumed in pasting</h2><p className="text-xs text-emerald-800">Optional · issue gum, silicate or other consumables in their registered UOM. Adhesive weight above remains a process measurement.</p></div><button type="button" onClick={()=>setRawMaterialConsumptions([...rawMaterialConsumptions,{materialId:'',quantity:''}])} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800">+ Add material</button></div>
-      {rawMaterialConsumptions.map((line,index)=>{const selected=rawMaterials.find(m=>m._id===line.materialId);return <div key={index} className="grid grid-cols-12 gap-2"><select value={line.materialId} onChange={e=>{const next=[...rawMaterialConsumptions];next[index]={...next[index],materialId:e.target.value};setRawMaterialConsumptions(next);}} className="col-span-7 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm"><option value="">Select raw material</option>{rawMaterials.map(m=><option key={m._id} value={m._id}>{m.code} · {m.name} ({m.currentQty} {m.uom} available)</option>)}</select><div className="col-span-4"><input type="number" min="0.000001" step="any" required value={line.quantity} onChange={e=>{const next=[...rawMaterialConsumptions];next[index]={...next[index],quantity:e.target.value};setRawMaterialConsumptions(next);}} placeholder={selected?'Quantity ('+selected.uom+')':'Quantity'} className="w-full rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm"/><p className="mt-1 text-[11px] text-emerald-800">{selected?'Rate ₹'+Number(selected.averageRate||0).toFixed(2)+' / '+selected.uom:'Choose a material first'}</p></div><button type="button" onClick={()=>setRawMaterialConsumptions(rawMaterialConsumptions.filter((_,i)=>i!==index))} className="col-span-1 text-red-600">×</button></div>;})}
-      {!rawMaterials.length&&<p className="text-xs text-amber-700">No active raw materials found. Add materials and inward stock first.</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold text-emerald-900">Raw materials consumed in pasting</h2><p className="text-xs text-emerald-800">Optional · issue gum, silicate or other consumables in their registered UOM. Adhesive weight above remains a process measurement.</p></div><button type="button" onClick={()=>setRawMaterialConsumptions(current=>[...current,{materialId:'',quantity:''}])} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800">+ Add material</button></div>
+      {rawMaterialConsumptions.map((line,index)=>{const selected=rawMaterials.find(m=>m._id===line.materialId);return <div key={index} className="grid grid-cols-1 gap-2 sm:grid-cols-12"><select required value={line.materialId} onChange={e=>{const next=[...rawMaterialConsumptions];next[index]={...next[index],materialId:e.target.value};setRawMaterialConsumptions(next);}} className="min-w-0 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm sm:col-span-7"><option value="">Select raw material</option>{rawMaterials.map(m=><option key={m._id} value={m._id}>{m.code} · {m.name} ({m.currentQty} {m.uom} available)</option>)}</select><div className="min-w-0 sm:col-span-4"><input type="number" min="0.000001" step="any" value={line.quantity} onChange={e=>{const next=[...rawMaterialConsumptions];next[index]={...next[index],quantity:e.target.value};setRawMaterialConsumptions(next);}} placeholder={selected?'Quantity ('+selected.uom+')':'Quantity'} className="w-full rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm"/><p className="mt-1 text-[11px] text-emerald-800">{selected?'Rate ₹'+Number(selected.averageRate||0).toFixed(2)+' / '+selected.uom:'Choose a material first'}</p></div><button type="button" onClick={()=>setRawMaterialConsumptions(current=>current.filter((_,i)=>i!==index))} className="justify-self-start rounded-lg px-2 py-1 text-sm text-red-600 hover:bg-red-50 sm:col-span-1">Remove</button></div>;})}
+      {!rawMaterials.length&&<p className="text-xs text-amber-700">No raw materials with confirmed units are available. Confirm pending units or add materials and record inward stock first.</p>}
     </section>
 <form onSubmit={submitPasting} className="grid gap-4 rounded-2xl border bg-white p-5 md:grid-cols-3">
       <div><label className={label}>Production date *</label><input className={field} type="date" required value={form.runDate} onChange={e=>setForm({...form,runDate:e.target.value})}/></div>
