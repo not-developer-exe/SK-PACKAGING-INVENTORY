@@ -68,8 +68,12 @@ export default function ProductionPage() {
   
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
     setSuccess('');
+    if (!runDate || !operatorName.trim()) { setError('Select a production date and enter the operator name.'); return; }
+    if (inputReels.length < 2 || inputReels.some(line => !line.reelId || !Number.isFinite(Number(line.requestedWidthInches)) || Number(line.requestedWidthInches) <= 0 || !Number.isFinite(Number(line.weightConsumedKg)) || Number(line.weightConsumedKg) <= 0)) { setError('Select each source lot and enter a positive required width and consumed weight.'); return; }
+    if (!outputSheets.length || outputSheets.some(line => !Number.isFinite(Number(line.lengthInches)) || Number(line.lengthInches) <= 0 || !Number.isFinite(Number(line.widthInches)) || Number(line.widthInches) <= 0 || !Number.isInteger(Number(line.sheetCount)) || Number(line.sheetCount) < 1 || !Number.isFinite(Number(line.totalWeightKg)) || Number(line.totalWeightKg) <= 0)) { setError('Each output row needs positive dimensions, a whole sheet quantity and a positive total weight.'); return; }
     const invalidConsumption = rawMaterialConsumptions.some(line => {
       if (!line.materialId && !line.quantity) return false;
       const quantity = Number(line.quantity);
