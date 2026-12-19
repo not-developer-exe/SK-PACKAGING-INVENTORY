@@ -172,7 +172,7 @@ export default function StockInwardPage() {
           }
         }
       }
-      await inwardService.createDraft({
+      const receiptPayload = {
         supplierId,
         stockLocationType: reelLocationType,
         stockLocationPartyId: reelLocationType === 'party' ? reelLocationPartyId : undefined,
@@ -191,8 +191,11 @@ export default function StockInwardPage() {
           otherCharges: Number(line.otherCharges || 0),
           reelWeightsKg: line.reelWeightsKg.trim() ? line.reelWeightsKg.split(',').map(value => Number(value.trim())) : []
         }))
-      });
-      setSuccess('Reel inward saved as a draft. Post the receipt to add the reels to live stock.');
+      };
+      if (editingReceipt) await inwardService.updateDraft(editingReceipt._id, receiptPayload);
+      else await inwardService.createDraft(receiptPayload);
+      setSuccess(editingReceipt ? 'Draft receipt updated.' : 'Reel inward saved as a draft. Post the receipt to add the reels to live stock.');
+      setEditingReceipt(null);
       setInvoiceReference('');
       setNotes('');
       setLines([blankReelLine()]);
