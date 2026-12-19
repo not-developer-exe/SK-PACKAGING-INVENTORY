@@ -14,6 +14,9 @@ const JobWorkOrder = require('../models/JobWorkOrder.model');
 const num = (v) => Number(v?.toString?.() ?? v ?? 0);
 const dec = (v) => mongoose.Types.Decimal128.fromString(String(Number(v).toFixed(3)));
 const validDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(new Date(v + 'T00:00:00+05:30').getTime());
+const companyFilter = req => req.companyKey === 'nsb-industrial-solutions'
+  ? { companyKey: 'nsb-industrial-solutions' }
+  : { $or: [{ companyKey: req.companyKey || 'sk-packaging' }, { companyKey: { $exists: false } }] };
 
 exports.receiveFacingMaterial = async (req, res) => {
   const { materialType, lengthInches, widthInches, sheetCount, totalWeightKg, ratePerKg, supplierId, stockLocationType = 'godown', stockLocationPartyId, inwardDate, notes = '' } = req.body || {};
