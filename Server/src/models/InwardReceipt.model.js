@@ -30,6 +30,9 @@ const inwardReceiptSchema = new mongoose.Schema({
   lines: [inwardReceiptLineSchema],
   postedAt: { type: Date },
   postedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  cancelledAt: { type: Date },
+  cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  cancellationReason: { type: String, trim: true, maxlength: 500 }
   idempotencyKey: { type: String, unique: true, sparse: true }
 }, { timestamps: true });
 
