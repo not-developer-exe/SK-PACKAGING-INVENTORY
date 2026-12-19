@@ -8,7 +8,7 @@ const jobWorkOrderSchema = new mongoose.Schema({
   jobWorkerPartyId: { type: mongoose.Schema.Types.ObjectId, ref: 'Party', default: null, index: true },
   stockLocationType: { type: String, enum: ['godown', 'party'], default: 'party' },
   stockLocationPartyId: { type: mongoose.Schema.Types.ObjectId, ref: 'Party', default: null },
-  stockLocationLabel: { type: String, trim: true, default: '', maxlength: 160 }
+  stockLocationLabel: { type: String, trim: true, default: '', maxlength: 160 },
   processType: { type: String, enum: ['offset_printing', 'lamination', 'other'], required: true },
   inputBatchModel: { type: String, enum: ['FacingMaterialBatch', 'CutSheetBatch'], default: 'FacingMaterialBatch', required: true },
   inputBatchId: { type: mongoose.Schema.Types.ObjectId, required: true, refPath: 'inputBatchModel' },
