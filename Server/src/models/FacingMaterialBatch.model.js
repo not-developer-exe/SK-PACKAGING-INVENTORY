@@ -14,6 +14,11 @@ const facingMaterialBatchSchema = new mongoose.Schema({
   ratePerKg: { type: mongoose.Schema.Types.Decimal128, required: true },
   totalValue: { type: mongoose.Schema.Types.Decimal128, required: true },
   supplierName: { type: String, trim: true, default: '' },
+  sourcePartyId: { type: mongoose.Schema.Types.ObjectId, ref: 'Party', default: null },
+  stockLocationType: { type: String, enum: ['godown', 'party'], default: 'godown', index: true },
+  stockLocationPartyId: { type: mongoose.Schema.Types.ObjectId, ref: 'Party', default: null },
+  stockLocationLabel: { type: String, trim: true, default: 'SK Godown', maxlength: 160 },
+  openingStockSource: { type: String, trim: true, default: '' }
   jobWorkerName: { type: String, trim: true, default: '' },
   jobWorkOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'JobWorkOrder' },
   inwardDate: { type: Date, required: true },
