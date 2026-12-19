@@ -20,6 +20,7 @@ const facingMaterialBatchSchema = new mongoose.Schema({
   stockLocationLabel: { type: String, trim: true, default: 'SK Godown', maxlength: 160 },
   openingStockSource: { type: String, trim: true, default: '' },
   jobWorkerName: { type: String, trim: true, default: '' },
+  jobWorkerPartyId: { type: mongoose.Schema.Types.ObjectId, ref: 'Party', default: null },
   jobWorkOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'JobWorkOrder' },
   inwardDate: { type: Date, required: true },
   notes: { type: String, trim: true, maxlength: 500 },
