@@ -24,13 +24,15 @@ exports.receiveFacingMaterial = async (req, res) => {
   if (!['printed', 'printed_laminated', 'khaki', 'duplex'].includes(materialType) ||
       ![length, width, count, weight, rate].every(Number.isFinite) ||
       length <= 0 || width <= 0 || !Number.isInteger(count) || count <= 0 || weight <= 0 || rate < 0 ||
-      !mongoose.isValidObjectId(supplierId) || !['godown', 'party'].includes(stockLocationType) ||
+      (materialType === 'duplex' && !mongoose.isValidObjectId(supplierId)) || !['godown', 'party'].includes(stockLocationType) ||
       (stockLocationType === 'party' && !mongoose.isValidObjectId(stockLocationPartyId)) || !validDate(inwardDate)) return res.status(400).json({ message: 'Enter valid material type, fixed sheet dimensions, sheet count, total kg, ₹/kg rate and inward date.' });
   const session = await mongoose.startSession();
   session.startTransaction();
   try {
-    const supplier = await Party.findOne({ _id: supplierId, isActive: { $ne: false }, ...companyFilter(req), type: { $in: ['Supplier', 'Both'] } }).session(session);
-    if (!supplier) { const e = new Error('Select an active supplier party for Duplex inward.'); e.statusCode = 400; throw e; }
+    const supplier = mongoose.isValidObjectId(supplierId)
+      ? await Party.findOne({ _id: supplierId, isActive: { $ne: false }, ...companyFilter(req), type: { $in: ['Supplier', 'Both'] } }).session(session)
+      : null;
+    if (materialType === 'duplex' && !supplier) { const e = new Error('Select an active supplier party for Duplex inward.'); e.statusCode = 400; throw e; }
     let locationParty = null;
     if (stockLocationType === 'party') {
       locationParty = await Party.findOne({ _id: stockLocationPartyId, isActive: { $ne: false }, ...companyFilter(req) }).session(session);
@@ -45,7 +47,7 @@ exports.receiveFacingMaterial = async (req, res) => {
     const [batch] = await FacingMaterialBatch.create([{
       batchNumber, materialType, lengthInches: length, widthInches: width, sheetCount: count,
       receivedWeightKg: dec(weight), remainingWeightKg: dec(weight), remainingSheets: count,
-      ratePerKg: dec(rate), totalValue: dec(totalValue), supplierName: supplier.name, sourcePartyId: supplier._id,
+      ratePerKg: dec(rate), totalValue: dec(totalValue), supplierName: supplier?.name || '', sourcePartyId: supplier?._id || null,
       stockLocationType, stockLocationPartyId: locationParty?._id || null,
       stockLocationLabel: locationParty?.name || 'SK Godown',
       inwardDate: new Date(inwardDate + 'T00:00:00+05:30'), notes: String(notes).trim(), recordedBy: req.user._id
