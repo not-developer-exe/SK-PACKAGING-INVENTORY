@@ -1,24 +1,25 @@
 import React,{useEffect,useState} from 'react';
 import axiosClient from '../../api/axiosClient';
 import SearchableSelect from '../../components/SearchableSelect';
+import { partiesService } from '../../services/partiesService';
 
 const today=()=>new Date().toLocaleDateString('en-CA');
-const issueBlank={jobWorkerName:'',processType:'offset_printing',inputBatchModel:'FacingMaterialBatch',inputMaterialType:'duplex',inputBatchId:'',issueDate:today(),expectedReturnDate:'',issuedSheets:'',notes:''};
+const issueBlank={jobWorkerPartyId:'',jobWorkerName:'',processType:'offset_printing',inputBatchModel:'FacingMaterialBatch',inputMaterialType:'duplex',inputBatchId:'',issueDate:today(),expectedReturnDate:'',issuedSheets:'',notes:''};
 const returnBlank={orderId:'',returnDate:today(),sheetsReturned:'',weightReturnedKg:'',wastageSheets:'0',wastageWeightKg:'0',jobCharges:'0',outputMaterialType:'printed',notes:''};
 
 export default function JobWorkPage(){
- const [batches,setBatches]=useState([]),[cutBatches,setCutBatches]=useState([]),[orders,setOrders]=useState([]),[processors,setProcessors]=useState([]),[reconciliationTotals,setReconciliationTotals]=useState({}),[issue,setIssue]=useState(issueBlank),[ret,setRet]=useState(returnBlank),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- const load=async()=>{const [a,b,c]=await Promise.all([axiosClient.get('/pasting/facing-material'),axiosClient.get('/job-work'),axiosClient.get('/job-work/reconciliation')]);setBatches(a.data.batches||[]);setCutBatches(b.data.cutSheetBatches||[]);setOrders(b.data.orders||[]);setProcessors(c.data.processors||[]);setReconciliationTotals(c.data.totals||{});};
+ const [batches,setBatches]=useState([]),[cutBatches,setCutBatches]=useState([]),[orders,setOrders]=useState([]),[processors,setProcessors]=useState([]),[jobWorkers,setJobWorkers]=useState([]),[reconciliationTotals,setReconciliationTotals]=useState({}),[issue,setIssue]=useState(issueBlank),[ret,setRet]=useState(returnBlank),[error,setError]=useState(''),[busy,setBusy]=useState(false),[orderSearch,setOrderSearch]=useState('');
+ const load=async()=>{const [a,b,c,d]=await Promise.all([axiosClient.get('/pasting/facing-material'),axiosClient.get('/job-work'),axiosClient.get('/job-work/reconciliation'),partiesService.getJobWorkers()]);setBatches(a.data.batches||[]);setCutBatches(b.data.cutSheetBatches||[]);setOrders(b.data.orders||[]);setProcessors(c.data.processors||[]);setReconciliationTotals(c.data.totals||{});setJobWorkers(d||[]);};
  useEffect(()=>{load().catch(e=>setError(e.message));},[]);
  const submitIssue=async e=>{
   e.preventDefault();
   if(busy) return;
   const issuedSheets=Number(issue.issuedSheets);
-  if(!issue.jobWorkerName.trim()||!issue.inputBatchId){setError('Enter the job-worker name and select the source stock batch.');return;}
+  if(!issue.jobWorkerPartyId||!issue.inputBatchId){setError('Select a job-worker party and source stock batch.');return;}
   if(!Number.isInteger(issuedSheets)||issuedSheets<1){setError('Sheets to issue must be a whole number greater than zero.');return;}
   if(issue.expectedReturnDate&&issue.expectedReturnDate<issue.issueDate){setError('Expected return date cannot be earlier than the issue date.');return;}
   setBusy(true);setError('');
-  try{await axiosClient.post('/job-work/issue',{...issue,jobWorkerName:issue.jobWorkerName.trim(),issuedSheets});setIssue({...issueBlank,issueDate:today()});await load();}
+  try{await axiosClient.post('/job-work/issue',{...issue,issuedSheets});setIssue({...issueBlank,issueDate:today()});await load();}
   catch(e){setError(e.response?.data?.message||e.message||'Unable to issue job-work stock.');}
   finally{setBusy(false);}
  };
@@ -44,7 +45,7 @@ export default function JobWorkPage(){
   {error&&<div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
   <form onSubmit={submitIssue} className="grid gap-3 rounded-xl border bg-white p-4 sm:grid-cols-3">
    <h2 className="font-semibold sm:col-span-3">Issue material to job-worker</h2>
-   <input required placeholder="Printer / job-worker name" value={issue.jobWorkerName} onChange={e=>setIssue({...issue,jobWorkerName:e.target.value})} className="rounded-lg border px-3 py-2 text-sm"/>
+   <SearchableSelect required value={issue.jobWorkerPartyId} onChange={value=>setIssue({...issue,jobWorkerPartyId:value,jobWorkerName:jobWorkers.find(p=>p._id===value)?.name||''})} placeholder="Search printer / job-worker party…" selectPlaceholder="Select job-worker" selectClassName="w-full rounded-lg border px-3 py-2 text-sm" options={jobWorkers.map(p=>({value:p._id,label:p.name,searchText:[p.name,p.city,p.gstin].join(' ')}))}/> 
    <select value={issue.processType} onChange={e=>setIssue({...issue,processType:e.target.value})} className="rounded-lg border px-3 py-2 text-sm"><option value="offset_printing">Offset printing</option><option value="lamination">Lamination</option><option value="other">Other processing</option></select>
    <select value={issue.inputBatchModel} onChange={e=>setIssue({...issue,inputBatchModel:e.target.value,inputBatchId:''})} className="rounded-lg border px-3 py-2 text-sm"><option value="FacingMaterialBatch">Printed / facing stock</option><option value="CutSheetBatch">Cut-sheet stock</option></select>
    {issue.inputBatchModel==='CutSheetBatch'&&<select value={issue.inputMaterialType} onChange={e=>setIssue({...issue,inputMaterialType:e.target.value})} className="rounded-lg border px-3 py-2 text-sm"><option value="printed">Plain paper for printing</option><option value="printed_laminated">Printed + laminated</option><option value="khaki">Khaki</option><option value="duplex">Duplex board</option></select>}
