@@ -11,7 +11,7 @@ const reelUnitSchema = new mongoose.Schema({
   supplierId: { type: mongoose.Schema.Types.ObjectId, ref: 'Party', default: null },
   stockLocationType: { type: String, enum: ['godown', 'party'], default: 'godown', index: true },
   stockLocationPartyId: { type: mongoose.Schema.Types.ObjectId, ref: 'Party', default: null },
-  stockLocationLabel: { type: String, trim: true, default: 'SK Godown', maxlength: 160 }
+  stockLocationLabel: { type: String, trim: true, default: 'SK Godown', maxlength: 160 },
   inwardReceiptId: { type: mongoose.Schema.Types.ObjectId, ref: 'InwardReceipt', default: null },
   openingStockAdjustmentId: { type: mongoose.Schema.Types.ObjectId, ref: 'OpeningStockAdjustment', default: null },
   sourceType: { type: String, enum: ['inward', 'opening_balance'], default: 'inward' },
