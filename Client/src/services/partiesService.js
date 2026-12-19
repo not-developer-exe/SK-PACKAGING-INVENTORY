@@ -22,6 +22,10 @@ export const partiesService = {
     const { data } = await axiosClient.get('/parties?type=customer');
     return normalizePartyList(data);
   },
+  async getJobWorkers() {
+    const { data } = await axiosClient.get('/parties?type=job_worker');
+    return normalizePartyList(data);
+  },
   async createParty(partyData) {
     const { data } = await axiosClient.post('/parties', partyData);
     return data;
