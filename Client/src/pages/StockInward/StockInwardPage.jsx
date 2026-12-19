@@ -120,6 +120,22 @@ export default function StockInwardPage() {
     setShowModal(true); setError('');
   };
 
+  const filteredReceipts = useMemo(() => {
+    const term = receiptSearch.trim().toLowerCase();
+    if (!term) return receipts;
+    return receipts.filter(receipt => [receipt.receiptNumber, receipt.supplierId?.name, receipt.invoiceReference, receipt.status].some(value => String(value || '').toLowerCase().includes(term)));
+  }, [receipts, receiptSearch]);
+  const openEditReceipt = receipt => {
+    const date = receipt.receiptDate ? new Date(receipt.receiptDate) : new Date();
+    setEditingReceipt(receipt); setMode('reel'); setSupplierId(receipt.supplierId?._id || receipt.supplierId || '');
+    setInvoiceReference(receipt.invoiceReference || '');
+    setReceiptDate(new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,10));
+    setNotes(receipt.notes || '');
+    setReelLocationType(receipt.stockLocationType || 'godown');
+    setReelLocationPartyId(receipt.stockLocationPartyId?._id || receipt.stockLocationPartyId || '');
+    setLines((receipt.lines || []).map(line => ({ reelWidthInches:String(line.reelWidthInches), bf:String(line.bf), gsm:String(line.gsm), quality:line.quality || 'Natural', reelCount:String(line.reelCount), totalWeightKg:String(kg(line.totalWeightKg)), ratePerKg:String(kg(line.ratePerKg)), freightCharges:String(kg(line.freightCharges)), otherCharges:String(kg(line.otherCharges)), supplierBatchRef:line.supplierBatchRef || '', reelWeightsKg:Array.isArray(line.reelWeightsKg) ? line.reelWeightsKg.join(', ') : '' })));
+    setShowModal(true); setError('');
+  };
   const submitReel = async event => {
     event.preventDefault();
     if (submitting) return;
