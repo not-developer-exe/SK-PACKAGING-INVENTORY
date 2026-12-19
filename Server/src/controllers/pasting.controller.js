@@ -9,6 +9,7 @@ const StockMovement = require('../models/StockMovement.model');
 const Sequence = require('../models/Sequence.model');
 const writeAuditLog = require('../utils/writeAuditLog');
 const consumeRawMaterials = require('../utils/consumeRawMaterials');
+const JobWorkOrder = require('../models/JobWorkOrder.model');
 
 const num = (v) => Number(v?.toString?.() ?? v ?? 0);
 const dec = (v) => mongoose.Types.Decimal128.fromString(String(Number(v).toFixed(3)));
@@ -58,8 +59,144 @@ exports.receiveFacingMaterial = async (req, res) => {
 };
 
 exports.getFacingMaterial = async (req, res) => {
-  const batches = await FacingMaterialBatch.find().populate('sourcePartyId', 'name type').populate('stockLocationPartyId', 'name').populate('jobWorkerPartyId', 'name').sort({ inwardDate: -1, createdAt: -1 }).limit(1000).lean();
+  const batches = await FacingMaterialBatch.find({ ...companyFilter(req) }).populate('sourcePartyId', 'name type').populate('stockLocationPartyId', 'name').populate('jobWorkerPartyId', 'name').sort({ inwardDate: -1, createdAt: -1 }).limit(1000).lean();
   return res.json({ batches });
+};
+
+exports.updateFacingMaterial = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid Duplex / facing batch ID.' });
+  const body = req.body || {};
+  const reason = String(body.reason || '').trim();
+  if (reason.length < 4 || reason.length > 500) return res.status(400).json({ message: 'Enter a correction reason between 4 and 500 characters.' });
+  const length = Number(body.lengthInches), width = Number(body.widthInches), sheets = Number(body.sheetCount);
+  const weight = Number(body.totalWeightKg), rate = Number(body.ratePerKg);
+  if (!['printed', 'printed_laminated', 'khaki', 'duplex'].includes(body.materialType) ||
+      ![length, width, sheets, weight, rate].every(Number.isFinite) ||
+      length <= 0 || width <= 0 || !Number.isInteger(sheets) || sheets < 1 || weight <= 0 || rate < 0 ||
+      !mongoose.isValidObjectId(body.supplierId) || !['godown', 'party'].includes(body.stockLocationType) ||
+      (body.stockLocationType === 'party' && !mongoose.isValidObjectId(body.stockLocationPartyId)) || !validDate(body.inwardDate)) {
+    return res.status(400).json({ message: 'Enter valid source party, physical location, material, size, quantity, weight, rate and date.' });
+  }
+  const session = await mongoose.startSession();
+  try {
+    let updated;
+    await session.withTransaction(async () => {
+      const batch = await FacingMaterialBatch.findOne({ _id: req.params.id, ...companyFilter(req) }).session(session);
+      if (!batch || batch.status === 'voided') { const e = new Error('Stock batch not found or already reversed.'); e.statusCode = 404; throw e; }
+      if (Number(batch.remainingSheets) !== Number(batch.sheetCount) ||
+          Math.abs(num(batch.remainingWeightKg) - num(batch.receivedWeightKg)) > 0.01) {
+        const e = new Error('This batch has already been partly or fully issued. Reverse downstream job-work / pasting first.'); e.statusCode = 409; throw e;
+      }
+      const [pasting, jobWork] = await Promise.all([
+        PastingRun.findOne({ facingBatchId: batch._id, status: { $ne: 'voided' } }).session(session),
+        JobWorkOrder.findOne({ inputBatchModel: 'FacingMaterialBatch', inputBatchId: batch._id, status: { $ne: 'cancelled' } }).session(session)
+      ]);
+      if (pasting || jobWork) {
+        const e = new Error(pasting ? 'Pasting run ' + pasting.runNumber + ' depends on this batch.' : 'Job-work order ' + jobWork.orderNumber + ' depends on this batch. Reverse that job first.');
+        e.statusCode = 409; throw e;
+      }
+      const supplier = await Party.findOne({ _id: body.supplierId, isActive: { $ne: false }, ...companyFilter(req), type: { $in: ['Supplier', 'Both'] } }).session(session);
+      if (!supplier) { const e = new Error('Select an active supplier / source party.'); e.statusCode = 400; throw e; }
+      let locationParty = null;
+      if (body.stockLocationType === 'party') {
+        locationParty = await Party.findOne({ _id: body.stockLocationPartyId, isActive: { $ne: false }, ...companyFilter(req) }).session(session);
+        if (!locationParty) { const e = new Error('Select an active physical stock location.'); e.statusCode = 400; throw e; }
+      }
+      const oldSheets = Number(batch.sheetCount), oldWeight = num(batch.receivedWeightKg);
+      const deltaSheets = sheets - oldSheets, deltaWeight = Number((weight - oldWeight).toFixed(3));
+      batch.materialType = body.materialType;
+      batch.lengthInches = length;
+      batch.widthInches = width;
+      batch.sheetCount = sheets;
+      batch.remainingSheets = sheets;
+      batch.receivedWeightKg = dec(weight);
+      batch.remainingWeightKg = dec(weight);
+      batch.ratePerKg = dec(rate);
+      batch.totalValue = dec(weight * rate);
+      batch.supplierName = supplier.name;
+      batch.sourcePartyId = supplier._id;
+      batch.stockLocationType = body.stockLocationType;
+      batch.stockLocationPartyId = locationParty?._id || null;
+      batch.stockLocationLabel = locationParty?.name || 'SK Godown';
+      batch.inwardDate = new Date(body.inwardDate + 'T00:00:00+05:30');
+      batch.notes = String(body.notes || '').slice(0, 500);
+      await batch.save({ session });
+      if (deltaSheets !== 0 || Math.abs(deltaWeight) > 0.001) {
+        await StockMovement.create([{
+          companyKey: req.companyKey || 'sk-packaging', movementDate: batch.inwardDate,
+          movementType: 'adjustment', referenceId: batch._id, referenceModel: 'FacingMaterialBatch',
+          itemType: 'facing_material', specificationSummary: batch.materialType + ' ' + length + 'x' + width,
+          quantityChange: deltaSheets, weightChangeKg: dec(deltaWeight),
+          notes: 'Duplex / facing batch correction ' + batch.batchNumber + '. Reason: ' + reason,
+          performedBy: req.user?._id
+        }], { session });
+      }
+      await writeAuditLog(req, {
+        action: 'facing_material.corrected', entityType: 'FacingMaterialBatch', entityId: batch._id, entityLabel: batch.batchNumber,
+        summary: 'Corrected inward details for ' + batch.batchNumber + '.',
+        metadata: { reason, deltaSheets, deltaWeightKg: deltaWeight, supplierId: String(supplier._id), stockLocationLabel: batch.stockLocationLabel }
+      }, session);
+      updated = batch;
+    });
+    return res.json({ message: 'Stock batch updated. The correction is recorded in the audit trail.', batch: updated });
+  } catch (error) {
+    if (session.inTransaction()) await session.abortTransaction();
+    console.error('[FACING INWARD] Correction failed:', error.message);
+    return res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Unable to correct the stock batch; no changes were committed.' });
+  } finally { await session.endSession(); }
+};
+
+exports.reverseFacingMaterial = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid stock batch ID.' });
+  const reason = String(req.body?.reason || '').trim();
+  if (reason.length < 4 || reason.length > 500) return res.status(400).json({ message: 'Enter a reversal reason between 4 and 500 characters.' });
+  const session = await mongoose.startSession();
+  try {
+    let label = '';
+    await session.withTransaction(async () => {
+      const batch = await FacingMaterialBatch.findOne({ _id: req.params.id, ...companyFilter(req) }).session(session);
+      if (!batch || batch.status === 'voided') { const e = new Error('Stock batch not found or already reversed.'); e.statusCode = 404; throw e; }
+      if (Number(batch.remainingSheets) !== Number(batch.sheetCount) ||
+          Math.abs(num(batch.remainingWeightKg) - num(batch.receivedWeightKg)) > 0.01) {
+        const e = new Error('This batch has already been partly or fully issued. Reverse downstream job-work / pasting first.'); e.statusCode = 409; throw e;
+      }
+      const [pasting, jobWork] = await Promise.all([
+        PastingRun.findOne({ facingBatchId: batch._id, status: { $ne: 'voided' } }).session(session),
+        JobWorkOrder.findOne({ inputBatchModel: 'FacingMaterialBatch', inputBatchId: batch._id, status: { $ne: 'cancelled' } }).session(session)
+      ]);
+      if (pasting || jobWork) {
+        const e = new Error(pasting ? 'Pasting run ' + pasting.runNumber + ' depends on this batch.' : 'Job-work order ' + jobWork.orderNumber + ' depends on this batch. Reverse that job first.');
+        e.statusCode = 409; throw e;
+      }
+      label = batch.batchNumber;
+      const sheets = Number(batch.remainingSheets), kg = num(batch.remainingWeightKg);
+      batch.remainingSheets = 0;
+      batch.remainingWeightKg = dec(0);
+      batch.status = 'voided';
+      batch.voidedAt = new Date();
+      batch.voidReason = reason;
+      batch.voidedBy = req.user?._id;
+      await batch.save({ session });
+      await StockMovement.create([{
+        companyKey: req.companyKey || 'sk-packaging', movementDate: new Date(),
+        movementType: 'adjustment', referenceId: batch._id, referenceModel: 'FacingMaterialBatch',
+        itemType: 'facing_material', specificationSummary: batch.materialType + ' ' + batch.lengthInches + 'x' + batch.widthInches,
+        quantityChange: -sheets, weightChangeKg: dec(-kg),
+        notes: 'Reversed inward batch ' + batch.batchNumber + '. Reason: ' + reason,
+        performedBy: req.user?._id
+      }], { session });
+      await writeAuditLog(req, {
+        action: 'facing_material.reversed', entityType: 'FacingMaterialBatch', entityId: batch._id, entityLabel: batch.batchNumber,
+        summary: 'Reversed Duplex / facing inward batch ' + batch.batchNumber + '.',
+        metadata: { reason, sheets, weightKg: kg }
+      }, session);
+    });
+    return res.json({ message: 'Stock batch ' + label + ' reversed. Stock and audit histories are preserved.' });
+  } catch (error) {
+    if (session.inTransaction()) await session.abortTransaction();
+    console.error('[FACING INWARD] Reversal failed:', error.message);
+    return res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Unable to reverse this stock batch.' });
+  } finally { await session.endSession(); }
 };
 
 exports.recordPasting = async (req, res) => {
