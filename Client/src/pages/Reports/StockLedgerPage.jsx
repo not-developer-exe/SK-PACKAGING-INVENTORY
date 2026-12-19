@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Package, Layers, Boxes, FileSpreadsheet, ClipboardList, Search, ChevronDown,
   ChevronRight, RefreshCw, CalendarDays, Loader2, ArrowDownRight, ArrowUpRight,
@@ -12,6 +12,7 @@ const number = value => Number(value?.$numberDecimal ?? value ?? 0);
 const qty = value => number(value).toLocaleString('en-IN', { maximumFractionDigits: 3 });
 const weight = value => number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const shortDate = value => value ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+const locationOf = row => row?.stockLocationPartyId?.name || row?.stockLocationLabel || (String(row?.supplierName || '').toUpperCase().includes('JAI MATA DI') ? 'JAI MATA DI PAPER' : 'SK Godown');
 const materialLabel = value => ({
   printed: 'Printed',
   printed_laminated: 'Printed + laminated',
@@ -47,12 +48,13 @@ const groupBy = (rows, keyFor, labelFor) => {
 
 export default function StockLedgerPage() {
   const [tab, setTab] = useState('stock');
-  const [stock, setStock] = useState({ reels: [], corrugatedSheets: [], cutSheetBatches: [], facingMaterials: [], finishedGoods: [], rawMaterials: [], tukdeUnits: [] });
+  const [stock, setStock] = useState({ reels: [], corrugatedSheets: [], cutSheetBatches: [], facingMaterials: [], finishedGoods: [], rawMaterials: [], tukdeUnits: [], jobWorkOrders: [] });
   const [stockLoading, setStockLoading] = useState(true);
   const [stockError, setStockError] = useState('');
   const [search, setSearch] = useState('');
-  const [expandedSections, setExpandedSections] = useState({});
+  const [expandedSections, setExpandedSections] = useState({ reels: true, facing: true, jobWorkHeld: true });
   const [expandedGroups, setExpandedGroups] = useState({});
+  const didAutoExpandStock = useRef(false);
   const [expandedBaseline, setExpandedBaseline] = useState({});
   const [movements, setMovements] = useState([]);
   const [movementLoading, setMovementLoading] = useState(false);
@@ -97,13 +99,14 @@ export default function StockLedgerPage() {
   const matches = (row, values) => !query || values.some(value => String(value ?? '').toLowerCase().includes(query));
 
   const sections = useMemo(() => {
-    const reels = (stock.reels || []).filter(row => matches(row, [row.reelCode, row.reelWidthInches, row.bf, row.gsm, row.quality, row.supplierId?.name, row.batchReference]));
+    const reels = (stock.reels || []).filter(row => matches(row, [row.reelCode, row.reelWidthInches, row.bf, row.gsm, row.quality, row.supplierId?.name, row.batchReference, locationOf(row)]));
     const corrugated = (stock.corrugatedSheets || []).filter(row => matches(row, [row.ply, row.lengthInches, row.widthInches, row.productionRunId?.runNumber, row.pastingRunId?.runNumber]));
     const cutSheets = (stock.cutSheetBatches || []).filter(row => matches(row, [row.batchNumber, row.lengthInches, row.widthInches, ...(row.sourceReels || []).map(item => item.reelCode)]));
-    const facing = (stock.facingMaterials || []).filter(row => matches(row, [materialLabel(row.materialType), row.batchNumber, row.lengthInches, row.widthInches, row.supplierName]));
+    const facing = (stock.facingMaterials || []).filter(row => matches(row, [materialLabel(row.materialType), row.batchNumber, row.lengthInches, row.widthInches, row.supplierName, row.sourcePartyId?.name, row.jobWorkerPartyId?.name, locationOf(row)]));
     const finished = (stock.finishedGoods || []).filter(row => matches(row, [row.batchNumber, row.itemName, row.customerId?.name, row.ply, row.dimensions?.length, row.dimensions?.width, row.dimensions?.height]));
     const raw = (stock.rawMaterials || []).filter(row => matches(row, [row.code, row.name, row.category, row.uom]));
     const tukde = (stock.tukdeUnits || []).filter(row => matches(row, [row.tukdeCode, row.tukdeType, row.sourceGroup, row.widthInches, row.bf, row.gsm, row.quality, row.status]));
+    const jobWorkHeld = (stock.jobWorkOrders || []).filter(row => matches(row, [row.orderNumber, row.jobWorkerName, row.jobWorkerPartyId?.name, row.materialType, row.lengthInches, row.widthInches]));
 
     const reelGroups = groupBy(reels, row => [row.reelWidthInches, row.bf, row.gsm, row.quality].join('|'),
       row => row.reelWidthInches + ' inch · BF ' + row.bf + ' · ' + row.gsm + ' GSM · ' + row.quality);
@@ -126,8 +129,8 @@ export default function StockLedgerPage() {
       group.weightKg = group.rows.reduce((sum, row) => sum + number(row.remainingWeightKg), 0);
     });
 
-    const facingGroups = groupBy(facing, row => [row.materialType, row.lengthInches, row.widthInches].join('|'),
-      row => materialLabel(row.materialType) + ' · ' + row.lengthInches + ' × ' + row.widthInches + ' in');
+    const facingGroups = groupBy(facing, row => [row.materialType, row.lengthInches, row.widthInches, locationOf(row)].join('|'),
+      row => materialLabel(row.materialType) + ' · ' + row.lengthInches + ' × ' + row.widthInches + ' in · ' + locationOf(row));
     facingGroups.forEach(group => {
       group.quantity = group.rows.reduce((sum, row) => sum + Number(row.remainingSheets || 0), 0);
       group.weightKg = group.rows.reduce((sum, row) => sum + number(row.remainingWeightKg), 0);
@@ -151,6 +154,16 @@ export default function StockLedgerPage() {
     tukdeGroups.forEach(group => {
       group.quantity = group.rows.length;
       group.weightKg = group.rows.reduce((sum, row) => sum + number(row.remainingWeightKg), 0);
+    });
+
+    const heldGroups = groupBy(jobWorkHeld, row => row.jobWorkerPartyId?._id || row.jobWorkerPartyId || row.jobWorkerName,
+      row => row.jobWorkerPartyId?.name || row.stockLocationLabel || row.jobWorkerName || 'External job-worker');
+    heldGroups.forEach(group => {
+      group.quantity = group.rows.reduce((sum, row) => sum + Math.max(0, Number(row.issuedSheets || 0) - Number(row.returnedSheets || 0) - Number(row.wastageSheets || 0)), 0);
+      group.weightKg = group.rows.reduce((sum, row) => {
+        const held = Math.max(0, Number(row.issuedSheets || 0) - Number(row.returnedSheets || 0) - Number(row.wastageSheets || 0));
+        return sum + (Number(row.issuedSheets || 0) > 0 ? Number(row.issuedWeightKg || 0) * held / Number(row.issuedSheets) : 0);
+      }, 0);
     });
 
     const rawGroups = groupBy(raw, row => row.category || 'other', row => String(row.category || 'Other').replaceAll('_', ' '));
@@ -191,6 +204,11 @@ export default function StockLedgerPage() {
         quantityLabel: 'sheets', weightLabel: 'remaining weight'
       },
       {
+        key: 'jobWorkHeld', title: 'Stock at external job-workers', description: 'Material currently issued to printers and processors; it is outside SK Godown until returned.',
+        icon: Factory, groups: heldGroups, totalQuantity: heldGroups.reduce((sum, group) => sum + group.quantity, 0),
+        totalWeight: heldGroups.reduce((sum, group) => sum + group.weightKg, 0), quantityLabel: 'sheets held', weightLabel: 'issued weight remaining'
+      },
+      {
         key: 'finished', title: 'Finished boxes', description: 'Box batches grouped by product, customer and ply specification.',
         icon: Boxes, groups: boxGroups, totalQuantity: finished.reduce((sum, row) => sum + Number(row.quantityAvailable || 0), 0),
         totalWeight: 0, quantityLabel: 'boxes', weightLabel: ''
@@ -202,6 +220,16 @@ export default function StockLedgerPage() {
       }
     ];
   }, [stock, query]);
+
+  useEffect(() => {
+    if (stockLoading || didAutoExpandStock.current) return;
+    const defaults = {};
+    sections.filter(section => ['reels', 'facing', 'jobWorkHeld'].includes(section.key)).forEach(section => {
+      section.groups.forEach(group => { defaults[section.key + ':' + group.key] = true; });
+    });
+    setExpandedGroups(current => ({ ...defaults, ...current }));
+    didAutoExpandStock.current = true;
+  }, [stockLoading, sections]);
 
   const toggleSection = key => setExpandedSections(current => ({ ...current, [key]: !current[key] }));
   const toggleGroup = key => setExpandedGroups(current => ({ ...current, [key]: !current[key] }));
