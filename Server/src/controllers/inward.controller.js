@@ -149,6 +149,104 @@ exports.getReceipts = async (req, res) => {
 };
 
 // 2. Post Draft Receipt (Atomic Transaction)
+
+exports.updateDraftReceipt = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid inward receipt ID.' });
+  const { supplierId, invoiceReference, receiptDate, notes = '', lines, stockLocationType = 'godown', stockLocationPartyId } = req.body || {};
+  if (!mongoose.isValidObjectId(supplierId) || typeof invoiceReference !== 'string' || !invoiceReference.trim() ||
+      !Array.isArray(lines) || !lines.length || !['godown', 'party'].includes(stockLocationType) ||
+      (stockLocationType === 'party' && !mongoose.isValidObjectId(stockLocationPartyId))) {
+    return res.status(400).json({ message: 'Enter a supplier, invoice reference, valid location and at least one reel line.' });
+  }
+  const parsedDate = isValidDateOnly(receiptDate) ? new Date(receiptDate + 'T00:00:00+05:30') : new Date(NaN);
+  if (Number.isNaN(parsedDate.getTime())) return res.status(400).json({ message: 'Receipt date must be valid.' });
+  const supplier = await Party.findOne({ _id: supplierId, ...companyFilter(req), isActive: { $ne: false }, type: { $in: ['Supplier', 'Both'] } });
+  if (!supplier) return res.status(400).json({ message: 'Select an active supplier party.' });
+  let locationParty = null;
+  if (stockLocationType === 'party') {
+    locationParty = await Party.findOne({ _id: stockLocationPartyId, ...companyFilter(req), isActive: { $ne: false } });
+    if (!locationParty) return res.status(400).json({ message: 'Select an active physical stock location.' });
+  }
+  const invalidLine = lines.some(line => {
+    if (!line || typeof line !== 'object' || Array.isArray(line)) return true;
+    const width = toFiniteNumber(line.reelWidthInches), bf = toFiniteNumber(line.bf), gsm = toFiniteNumber(line.gsm);
+    const count = toFiniteNumber(line.reelCount), weight = toFiniteNumber(line.totalWeightKg), rate = toFiniteNumber(line.ratePerKg);
+    const freight = line.freightCharges === undefined ? 0 : toFiniteNumber(line.freightCharges);
+    const other = line.otherCharges === undefined ? 0 : toFiniteNumber(line.otherCharges);
+    return !Number.isFinite(width) || width <= 0 || !Number.isFinite(bf) || bf <= 0 || !Number.isFinite(gsm) || gsm <= 0 ||
+      !Number.isInteger(count) || count <= 0 || !Number.isFinite(weight) || weight <= 0 || !Number.isFinite(rate) || rate < 0 ||
+      !Number.isFinite(freight) || freight < 0 || !Number.isFinite(other) || other < 0;
+  });
+  if (invalidLine) return res.status(400).json({ message: 'Correct the reel dimensions, count, weight, rate and charges.' });
+  let normalizedLines;
+  try {
+    normalizedLines = lines.map(line => ({
+      ...line,
+      ...normalizeInwardReelWeights({ reelCount: line.reelCount, totalWeightKg: line.totalWeightKg, reelWeightsKg: line.reelWeightsKg })
+    }));
+  } catch (error) { return res.status(400).json({ message: error.message }); }
+  try {
+    const receipt = await InwardReceipt.findOne({ _id: req.params.id, ...companyFilter(req), status: 'draft' });
+    if (!receipt) return res.status(409).json({ message: 'Only draft receipts can be edited.' });
+    const before = { supplierId: String(receipt.supplierId), invoiceReference: receipt.invoiceReference, receiptDate: receipt.receiptDate, lines: receipt.lines.length };
+    receipt.supplierId = supplier._id;
+    receipt.invoiceReference = invoiceReference.trim();
+    receipt.receiptDate = parsedDate;
+    receipt.notes = String(notes || '').slice(0, 1000);
+    receipt.stockLocationType = stockLocationType;
+    receipt.stockLocationPartyId = locationParty?._id || null;
+    receipt.stockLocationLabel = locationParty?.name || 'SK Godown';
+    receipt.lines = normalizedLines;
+    await receipt.save();
+    await writeAuditLog(req, { action: 'inward.draft_updated', entityType: 'InwardReceipt', entityId: receipt._id, entityLabel: receipt.receiptNumber, summary: 'Updated draft inward receipt ' + receipt.receiptNumber + '.', metadata: { before, supplierId: String(supplier._id), invoiceReference: receipt.invoiceReference, lines: normalizedLines.length } });
+    return res.json({ message: 'Draft receipt updated.', receipt });
+  } catch (error) {
+    console.error('[INWARD] Draft update failed:', error.message);
+    return res.status(500).json({ message: 'Unable to update draft receipt.' });
+  }
+};
+
+exports.cancelReceipt = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid inward receipt ID.' });
+  const reason = String(req.body?.reason || '').trim();
+  if (reason.length < 4 || reason.length > 500) return res.status(400).json({ message: 'Enter a cancellation reason between 4 and 500 characters.' });
+  const session = await mongoose.startSession();
+  try {
+    let receiptNumber = '';
+    await session.withTransaction(async () => {
+      const receipt = await InwardReceipt.findOne({ _id: req.params.id, ...companyFilter(req) }).session(session);
+      if (!receipt || receipt.status === 'cancelled') { const e = new Error('Receipt not found or already cancelled.'); e.statusCode = 404; throw e; }
+      if (receipt.status === 'posted') {
+        const reels = await ReelUnit.find({ inwardReceiptId: receipt._id, ...companyFilter(req) }).session(session);
+        if (!reels.length || reels.some(reel => reel.status !== 'available' || Number(reel.remainingWeightKg.toString()) + 0.001 < Number(reel.originalWeightKg.toString()))) {
+          const e = new Error('This posted receipt has reels that were partly used or consumed. Reverse downstream stock operations first; receipt cancellation is blocked.'); e.statusCode = 409; throw e;
+        }
+        const totalWeight = reels.reduce((sum, reel) => sum + Number(reel.remainingWeightKg.toString()), 0);
+        await ReelUnit.updateMany({ inwardReceiptId: receipt._id, ...companyFilter(req) }, { $set: { status: 'voided', remainingWeightKg: mongoose.Types.Decimal128.fromString('0') } }, { session });
+        await StockMovement.create([{
+          companyKey: req.companyKey || 'sk-packaging', movementDate: new Date(), movementType: 'adjustment',
+          referenceId: receipt._id, referenceModel: 'InwardReceipt', itemType: 'reel',
+          specificationSummary: 'Cancelled reel receipt ' + receipt.receiptNumber,
+          quantityChange: -reels.length, weightChangeKg: mongoose.Types.Decimal128.fromString(String(-totalWeight.toFixed(3))),
+          notes: 'Receipt cancelled. Reason: ' + reason, performedBy: req.user?._id
+        }], { session });
+      }
+      receipt.status = 'cancelled';
+      receipt.cancelledAt = new Date();
+      receipt.cancelledBy = req.user?._id;
+      receipt.cancellationReason = reason;
+      await receipt.save({ session });
+      receiptNumber = receipt.receiptNumber;
+      await writeAuditLog(req, { action: 'inward.cancelled', entityType: 'InwardReceipt', entityId: receipt._id, entityLabel: receipt.receiptNumber, summary: 'Cancelled inward receipt ' + receipt.receiptNumber + '.', metadata: { reason, statusBefore: receipt.status } }, session);
+    });
+    return res.json({ message: 'Receipt ' + receiptNumber + ' cancelled. Stock movement and audit history were preserved.' });
+  } catch (error) {
+    if (session.inTransaction()) await session.abortTransaction();
+    console.error('[INWARD] Receipt cancellation failed:', error.message);
+    return res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Unable to cancel this receipt.' });
+  } finally { await session.endSession(); }
+};
+
 exports.postReceipt = async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) {
     return res.status(400).json({ message: 'Invalid inward receipt ID.' });
