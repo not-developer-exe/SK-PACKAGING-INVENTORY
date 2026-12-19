@@ -34,6 +34,12 @@ export default function StockInwardPage() {
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState([blankReelLine()]);
   const [duplex, setDuplex] = useState(blankDuplex());
+  const [editingDuplexBatch, setEditingDuplexBatch] = useState(null);
+  const [duplexCorrectionReason, setDuplexCorrectionReason] = useState('');
+  const [reversingDuplexBatch, setReversingDuplexBatch] = useState(null);
+  const [duplexReverseReason, setDuplexReverseReason] = useState('');
+  const [duplexActionBusy, setDuplexActionBusy] = useState(false);
+  const [duplexActionError, setDuplexActionError] = useState('');
 
   const load = async (dateParams = {}) => {
     setLoading(true);
@@ -85,7 +91,26 @@ export default function StockInwardPage() {
   const closeModal = (force = false) => {
     if (submitting && !force) return;
     setShowModal(false);
+    setEditingDuplexBatch(null);
+    setDuplexCorrectionReason('');
     setError('');
+  };
+
+  const openEditDuplex = batch => {
+    const date = batch.inwardDate ? new Date(batch.inwardDate) : new Date();
+    setMode('duplex');
+    setEditingDuplexBatch(batch);
+    setDuplexCorrectionReason('');
+    setDuplex({
+      inwardDate: new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,10),
+      supplierId: batch.sourcePartyId?._id || batch.sourcePartyId || '',
+      stockLocationType: batch.stockLocationType || (batch.stockLocationPartyId ? 'party' : 'godown'),
+      stockLocationPartyId: batch.stockLocationPartyId?._id || batch.stockLocationPartyId || '',
+      lengthInches: String(batch.lengthInches || ''), widthInches: String(batch.widthInches || ''),
+      sheetCount: String(batch.sheetCount || ''), totalWeightKg: String(kg(batch.receivedWeightKg)),
+      ratePerKg: String(kg(batch.ratePerKg)), notes: batch.notes || ''
+    });
+    setShowModal(true); setError('');
   };
 
   const submitReel = async event => {
@@ -177,6 +202,7 @@ export default function StockInwardPage() {
         inwardDate: duplex.inwardDate,
         notes: duplex.notes.trim()
       };
+      if (editingDuplexBatch && duplexCorrectionReason.trim().length < 4) throw new Error('Enter a correction reason (at least 4 characters).');
       if (!duplex.supplierId) throw new Error('Select the supplier / source party for Duplex inward.');
       if (duplex.stockLocationType === 'party' && !duplex.stockLocationPartyId) throw new Error('Select where the Duplex sheets are physically stored.');
       if (!duplex.lengthInches || !duplex.widthInches || !duplex.sheetCount || !duplex.totalWeightKg || duplex.ratePerKg === '' || !payload.inwardDate) {
@@ -185,9 +211,12 @@ export default function StockInwardPage() {
       if (![payload.lengthInches, payload.widthInches, payload.totalWeightKg].every(value => Number.isFinite(value) && value > 0) || !Number.isInteger(payload.sheetCount) || payload.sheetCount < 1 || !Number.isFinite(payload.ratePerKg) || payload.ratePerKg < 0) {
         throw new Error('Duplex dimensions and weight must be positive, sheet quantity must be a whole number, and rate cannot be negative.');
       }
-      const batch = await pastingService.receiveFacingMaterial(payload);
-      setSuccess('Duplex received into stock as batch ' + batch.batchNumber + '.');
+      const batch = editingDuplexBatch
+        ? await pastingService.updateFacingMaterial(editingDuplexBatch._id, { ...payload, reason: duplexCorrectionReason.trim() })
+        : await pastingService.receiveFacingMaterial(payload);
+      setSuccess(editingDuplexBatch ? 'Duplex batch ' + batch.batchNumber + ' updated.' : 'Duplex received into stock as batch ' + batch.batchNumber + '.');
       setDuplex(blankDuplex());
+      setEditingDuplexBatch(null); setDuplexCorrectionReason('');
       closeModal(true);
       await load({ from, to, supplierId: supplierFilter });
     } catch (err) {
@@ -195,6 +224,20 @@ export default function StockInwardPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const reverseDuplex = async () => {
+    if (!reversingDuplexBatch) return;
+    if (duplexReverseReason.trim().length < 4) { setDuplexActionError('Enter a reversal reason between 4 and 500 characters.'); return; }
+    setDuplexActionBusy(true); setDuplexActionError('');
+    try {
+      await pastingService.reverseFacingMaterial(reversingDuplexBatch._id, duplexReverseReason.trim());
+      setSuccess('Duplex batch ' + reversingDuplexBatch.batchNumber + ' reversed. Stock history was preserved.');
+      setReversingDuplexBatch(null); setDuplexReverseReason('');
+      await load({ from, to, supplierId: supplierFilter });
+    } catch (err) {
+      setDuplexActionError(err.response?.data?.message || 'Unable to reverse this Duplex batch.');
+    } finally { setDuplexActionBusy(false); }
   };
 
   const postReceipt = async id => {
