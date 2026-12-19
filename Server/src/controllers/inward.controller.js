@@ -231,13 +231,14 @@ exports.cancelReceipt = async (req, res) => {
           notes: 'Receipt cancelled. Reason: ' + reason, performedBy: req.user?._id
         }], { session });
       }
+      const previousStatus = receipt.status;
       receipt.status = 'cancelled';
       receipt.cancelledAt = new Date();
       receipt.cancelledBy = req.user?._id;
       receipt.cancellationReason = reason;
       await receipt.save({ session });
       receiptNumber = receipt.receiptNumber;
-      await writeAuditLog(req, { action: 'inward.cancelled', entityType: 'InwardReceipt', entityId: receipt._id, entityLabel: receipt.receiptNumber, summary: 'Cancelled inward receipt ' + receipt.receiptNumber + '.', metadata: { reason, statusBefore: receipt.status } }, session);
+      await writeAuditLog(req, { action: 'inward.cancelled', entityType: 'InwardReceipt', entityId: receipt._id, entityLabel: receipt.receiptNumber, summary: 'Cancelled inward receipt ' + receipt.receiptNumber + '.', metadata: { reason, statusBefore: previousStatus } }, session);
     });
     return res.json({ message: 'Receipt ' + receiptNumber + ' cancelled. Stock movement and audit history were preserved.' });
   } catch (error) {
