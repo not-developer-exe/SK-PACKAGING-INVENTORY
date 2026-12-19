@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const Party = require('../models/Party.model');
 const JobWorkOrder = require('../models/JobWorkOrder.model');
 const FacingMaterialBatch = require('../models/FacingMaterialBatch.model');
 const CutSheetBatch = require('../models/CutSheetBatch.model');
@@ -32,7 +33,7 @@ exports.getProcessorReconciliation = async (req,res) => {
 
 exports.listOrders = async (req,res) => {
   try {
-    const orders = await JobWorkOrder.find().populate('inputBatchId','batchNumber materialType').populate('returns.outputBatchId','batchNumber').sort({issueDate:-1,createdAt:-1}).limit(1000).lean();
+    const orders = await JobWorkOrder.find().populate('inputBatchId','batchNumber materialType').populate('jobWorkerPartyId','name isJobWorker').populate('stockLocationPartyId','name').populate('returns.outputBatchId','batchNumber').sort({issueDate:-1,createdAt:-1}).limit(1000).lean();
     const [facingBatches, cutSheetBatches] = await Promise.all([
       FacingMaterialBatch.find({status:{$in:['available','partial']},remainingSheets:{$gt:0}}).sort({inwardDate:-1}).limit(1000).lean(),
       CutSheetBatch.find({status:{$in:['available','partially_used']},remainingSheets:{$gt:0}}).sort({cutDate:-1}).limit(1000).lean()
@@ -42,9 +43,9 @@ exports.listOrders = async (req,res) => {
 };
 
 exports.issueToJobWorker = async (req,res) => {
-  const {jobWorkerName,processType,inputBatchId,inputBatchModel='FacingMaterialBatch',inputMaterialType='duplex',issueDate,expectedReturnDate,issuedSheets,notes=''}=req.body||{};
+  const {jobWorkerPartyId,jobWorkerName,processType,inputBatchId,inputBatchModel='FacingMaterialBatch',inputMaterialType='duplex',issueDate,expectedReturnDate,issuedSheets,notes='',stockLocationType='party'}=req.body||{};
   const sheets=Number(issuedSheets);
-  if(!String(jobWorkerName||'').trim() || String(jobWorkerName).trim().length>160 ||
+  if((!mongoose.isValidObjectId(jobWorkerPartyId) && !String(jobWorkerName||'').trim()) || (jobWorkerName && String(jobWorkerName).trim().length>160) || !['godown','party'].includes(stockLocationType) ||
     !['offset_printing','lamination','other'].includes(processType) ||
     !['FacingMaterialBatch','CutSheetBatch'].includes(inputBatchModel) || (inputBatchModel==='CutSheetBatch' && !['printed','printed_laminated','khaki','duplex'].includes(inputMaterialType)) || !mongoose.isValidObjectId(inputBatchId) ||
     !dateOnly(issueDate) || !Number.isInteger(sheets) || sheets<=0 ||
@@ -54,6 +55,13 @@ exports.issueToJobWorker = async (req,res) => {
   try {
     let order;
     await session.withTransaction(async()=>{
+      const workerParty = mongoose.isValidObjectId(jobWorkerPartyId)
+        ? await Party.findOne({ _id: jobWorkerPartyId, isActive: { $ne: false }, ...((req.companyKey === 'nsb-industrial-solutions') ? { companyKey: req.companyKey } : { $or: [{ companyKey: req.companyKey || 'sk-packaging' }, { companyKey: { $exists: false } }] }), $or: [{ isJobWorker: true }, { type: 'Job Worker' }] }).session(session)
+        : null;
+      if (mongoose.isValidObjectId(jobWorkerPartyId) && !workerParty) { const e = new Error('Select an active party marked as a job-worker.'); e.statusCode = 400; throw e; }
+      const workerName = workerParty?.name || String(jobWorkerName).trim();
+      const locationParty = stockLocationType === 'party' ? workerParty : null;
+      if (stockLocationType === 'party' && !locationParty) { const e = new Error('Select a job-worker party for the external stock location.'); e.statusCode = 400; throw e; }
       const batch=await Model.findById(inputBatchId).session(session);
       const available=batch ? (inputBatchModel==='CutSheetBatch'?['available','partially_used'].includes(batch.status):['available','partial'].includes(batch.status)) : false;
       const balanceSheets=batch?.remainingSheets;
@@ -71,7 +79,8 @@ exports.issueToJobWorker = async (req,res) => {
       const seq=await Sequence.findOneAndUpdate({_id:'job-work'},[{$set:{value:{$add:[{$max:[{$ifNull:['$value',count]},count]},1]}}}],{new:true,upsert:true,session,updatePipeline:true});
       const orderNumber='JW-'+String(seq.value).padStart(6,'0');
       const [created]=await JobWorkOrder.create([{
-        companyKey:req.companyKey||'sk-packaging',orderNumber,jobWorkerName:String(jobWorkerName).trim(),processType,
+        companyKey:req.companyKey||'sk-packaging',orderNumber,jobWorkerName:workerName,jobWorkerPartyId:workerParty?._id || null,
+        stockLocationType,stockLocationPartyId:locationParty?._id || null,stockLocationLabel:locationParty?.name || 'SK Godown',processType,
         inputBatchModel,inputItemType:inputBatchModel==='CutSheetBatch'?'cut_sheet':'facing_material',
         inputBatchId:batch._id,inputMaterialCost,
         materialType:inputBatchModel==='CutSheetBatch'?inputMaterialType:batch.materialType,
@@ -81,7 +90,7 @@ exports.issueToJobWorker = async (req,res) => {
         notes:String(notes).slice(0,1000),recordedBy:req.user?._id
       }],{session});
       await StockMovement.create([{companyKey:req.companyKey||'sk-packaging',movementDate:created.issueDate,movementType:'job_work_issue',referenceId:created._id,referenceModel:'JobWorkOrder',itemType:created.inputItemType==='cut_sheet'?'sheet':'facing_material',specificationSummary:created.materialType+' '+created.lengthInches+'x'+created.widthInches,quantityChange:-sheets,weightChangeKg:dec(-weight),notes:'Issued to '+jobWorkerName+' ('+orderNumber+')',performedBy:req.user?._id}],{session});
-      await writeAuditLog(req,{action:'job_work.issued',entityType:'JobWorkOrder',entityId:created._id,entityLabel:orderNumber,summary:'Issued '+sheets+' sheets to '+jobWorkerName,metadata:{issuedSheets:sheets,issuedWeightKg:weight,processType,inputBatchModel,inputMaterialCost}},session);
+      await writeAuditLog(req,{action:'job_work.issued',entityType:'JobWorkOrder',entityId:created._id,entityLabel:orderNumber,summary:'Issued '+sheets+' sheets to '+workerName,metadata:{issuedSheets:sheets,issuedWeightKg:weight,processType,inputBatchModel,inputMaterialCost}},session);
       order=created;
     });
     return res.status(201).json({order});
@@ -112,8 +121,9 @@ exports.receiveFromJobWorker = async(req,res)=>{
         companyKey:req.companyKey||'sk-packaging',batchNumber:'JWR-'+order.orderNumber+'-'+String(order.returns.length+1).padStart(2,'0'),
         materialType:outputMaterialType,lengthInches:order.lengthInches,widthInches:order.widthInches,
         sheetCount:sheets,receivedWeightKg:dec(weight),remainingWeightKg:dec(weight),remainingSheets:sheets,
-        ratePerKg:dec(batchRate),totalValue:dec(allocatedMaterialCost+allocatedJobCharges),supplierName:'',
-        jobWorkerName:order.jobWorkerName,jobWorkOrderId:order._id,
+        ratePerKg:dec(batchRate),totalValue:dec(allocatedMaterialCost+allocatedJobCharges),supplierName:'', sourcePartyId:null,
+        jobWorkerName:order.jobWorkerName,jobWorkerPartyId:order.jobWorkerPartyId || null,jobWorkOrderId:order._id,
+        stockLocationType:'godown',stockLocationPartyId:null,stockLocationLabel:'SK Godown',
         inwardDate:new Date(returnDate+'T00:00:00+05:30'),notes:'Returned from '+order.jobWorkerName+'; '+String(notes).slice(0,400),recordedBy:req.user?._id
       }],{session});
       order.returnedSheets+=sheets;order.returnedWeightKg=Number((order.returnedWeightKg+weight).toFixed(3));
