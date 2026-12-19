@@ -1,5 +1,6 @@
 
 const mongoose = require('mongoose');
+const Party = require('../models/Party.model');
 const FacingMaterialBatch = require('../models/FacingMaterialBatch.model');
 const PrintedSheetBatch = require('../models/PrintedSheetBatch.model');
 const PastingRun = require('../models/PastingRun.model');
@@ -14,15 +15,23 @@ const dec = (v) => mongoose.Types.Decimal128.fromString(String(Number(v).toFixed
 const validDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(new Date(v + 'T00:00:00+05:30').getTime());
 
 exports.receiveFacingMaterial = async (req, res) => {
-  const { materialType, lengthInches, widthInches, sheetCount, totalWeightKg, ratePerKg, supplierName = '', inwardDate, notes = '' } = req.body || {};
+  const { materialType, lengthInches, widthInches, sheetCount, totalWeightKg, ratePerKg, supplierId, stockLocationType = 'godown', stockLocationPartyId, inwardDate, notes = '' } = req.body || {};
   const length = Number(lengthInches), width = Number(widthInches), count = Number(sheetCount), weight = Number(totalWeightKg), rate = Number(ratePerKg);
   if (!['printed', 'printed_laminated', 'khaki', 'duplex'].includes(materialType) ||
       ![length, width, count, weight, rate].every(Number.isFinite) ||
       length <= 0 || width <= 0 || !Number.isInteger(count) || count <= 0 || weight <= 0 || rate < 0 ||
-      !validDate(inwardDate)) return res.status(400).json({ message: 'Enter valid material type, fixed sheet dimensions, sheet count, total kg, ₹/kg rate and inward date.' });
+      !mongoose.isValidObjectId(supplierId) || !['godown', 'party'].includes(stockLocationType) ||
+      (stockLocationType === 'party' && !mongoose.isValidObjectId(stockLocationPartyId)) || !validDate(inwardDate)) return res.status(400).json({ message: 'Enter valid material type, fixed sheet dimensions, sheet count, total kg, ₹/kg rate and inward date.' });
   const session = await mongoose.startSession();
   session.startTransaction();
   try {
+    const supplier = await Party.findOne({ _id: supplierId, isActive: { $ne: false }, ...companyFilter(req), type: { $in: ['Supplier', 'Both'] } }).session(session);
+    if (!supplier) { const e = new Error('Select an active supplier party for Duplex inward.'); e.statusCode = 400; throw e; }
+    let locationParty = null;
+    if (stockLocationType === 'party') {
+      locationParty = await Party.findOne({ _id: stockLocationPartyId, isActive: { $ne: false }, ...companyFilter(req) }).session(session);
+      if (!locationParty) { const e = new Error('Select an active party as the physical stock location.'); e.statusCode = 400; throw e; }
+    }
     const existing = await FacingMaterialBatch.countDocuments().session(session);
     const seq = await Sequence.findOneAndUpdate({ _id: 'facing-material' },
       [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existing] }, existing] }, 1] } } }],
@@ -32,7 +41,9 @@ exports.receiveFacingMaterial = async (req, res) => {
     const [batch] = await FacingMaterialBatch.create([{
       batchNumber, materialType, lengthInches: length, widthInches: width, sheetCount: count,
       receivedWeightKg: dec(weight), remainingWeightKg: dec(weight), remainingSheets: count,
-      ratePerKg: dec(rate), totalValue: dec(totalValue), supplierName: String(supplierName).trim(),
+      ratePerKg: dec(rate), totalValue: dec(totalValue), supplierName: supplier.name, sourcePartyId: supplier._id,
+      stockLocationType, stockLocationPartyId: locationParty?._id || null,
+      stockLocationLabel: locationParty?.name || 'SK Godown',
       inwardDate: new Date(inwardDate + 'T00:00:00+05:30'), notes: String(notes).trim(), recordedBy: req.user._id
     }], { session });
     await StockMovement.create([{ movementDate: new Date(inwardDate + 'T00:00:00+05:30'), movementType: 'inward_receipt', referenceId: batch._id, referenceModel: 'FacingMaterialBatch', itemType: 'facing_material', specificationSummary: materialType + ' ' + length + 'x' + width, quantityChange: count, weightChangeKg: dec(weight), notes: 'Facing material inward ' + batchNumber, performedBy: req.user._id }], { session });
@@ -41,12 +52,13 @@ exports.receiveFacingMaterial = async (req, res) => {
     return res.status(201).json({ batch });
   } catch (error) {
     if (session.inTransaction()) await session.abortTransaction();
-    return res.status(500).json({ message: 'Facing material inward failed; no stock was committed.' });
+    console.error('[FACING INWARD] Save failed:', error.message);
+    return res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Facing material inward failed; no stock was committed.' });
   } finally { await session.endSession(); }
 };
 
 exports.getFacingMaterial = async (req, res) => {
-  const batches = await FacingMaterialBatch.find().sort({ inwardDate: -1, createdAt: -1 }).limit(1000).lean();
+  const batches = await FacingMaterialBatch.find().populate('sourcePartyId', 'name type').populate('stockLocationPartyId', 'name').populate('jobWorkerPartyId', 'name').sort({ inwardDate: -1, createdAt: -1 }).limit(1000).lean();
   return res.json({ batches });
 };
 
