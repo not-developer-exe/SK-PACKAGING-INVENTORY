@@ -21,7 +21,7 @@ const reelUnitSchema = new mongoose.Schema({
   remainingWeightKg: { type: mongoose.Schema.Types.Decimal128, required: true },
   ratePerKg: { type: mongoose.Schema.Types.Decimal128, required: true },
   landedRatePerKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
-  status: { type: String, enum: ['available', 'partial', 'consumed'], default: 'available' }
+  status: { type: String, enum: ['available', 'partial', 'consumed', 'voided'], default: 'available' }
 }, { timestamps: true });
 
 reelUnitSchema.plugin(companyScopePlugin);
