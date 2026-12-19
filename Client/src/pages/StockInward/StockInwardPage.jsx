@@ -266,6 +266,13 @@ export default function StockInwardPage() {
     } finally { setDuplexActionBusy(false); }
   };
 
+  const cancelReceipt = async receipt => {
+    const reason = window.prompt('Enter the reason for cancelling ' + receipt.receiptNumber + ':');
+    if (!reason || reason.trim().length < 4) return;
+    try { await inwardService.cancelReceipt(receipt._id, reason.trim()); setSuccess('Receipt cancelled. Stock and audit history were preserved.'); await load({ from, to, supplierId: supplierFilter }); }
+    catch (err) { setError(err.response?.data?.message || 'Unable to cancel this receipt.'); }
+  };
+
   const postReceipt = async id => {
     if (!window.confirm('Post this reel receipt? This creates individual reel units and updates the stock ledger.')) return;
     setError('');
@@ -340,7 +347,7 @@ export default function StockInwardPage() {
       </section>
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 p-5"><h2 className="font-semibold text-slate-900">Reel receipt history</h2><p className="mt-1 text-xs text-slate-500">Reel receipts remain draft until posted to create individual reel records.</p></div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5"><div><h2 className="font-semibold text-slate-900">Reel receipt history</h2><p className="mt-1 text-xs text-slate-500">Search receipts; edit drafts or cancel unused posted receipts.</p></div><input type="search" value={receiptSearch} onChange={event=>setReceiptSearch(event.target.value)} placeholder="Search receipt, supplier, invoice…" className="w-full rounded-lg border px-3 py-2 text-sm sm:max-w-xs"/></div>
         <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
           <div className="min-w-52"><label className={label}>Supplier filter</label><select value={supplierFilter} onChange={event => setSupplierFilter(event.target.value)} className={field}><option value="">All suppliers</option>{suppliers.map(supplier => <option key={supplier._id} value={supplier._id}>{supplier.name}</option>)}</select></div>
           <div className="min-w-[280px] flex-1"><DateRangeFilter from={from} to={to} onFromChange={setFrom} onToChange={setTo} onApply={() => load({ from, to, supplierId: supplierFilter })} onReset={() => { setFrom(''); setTo(''); setSupplierFilter(''); load({}); }} loading={loading} label="Receipt date range"/></div>
@@ -349,7 +356,7 @@ export default function StockInwardPage() {
           <table className="w-full min-w-[850px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Receipt #</th><th className="px-5 py-3">Date</th><th className="px-5 py-3">Supplier</th><th className="px-5 py-3">Invoice ref</th><th className="px-5 py-3 text-right">Lines</th><th className="px-5 py-3">Status</th><th className="px-5 py-3 text-right">Action</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {receipts.map(receipt => <tr key={receipt._id} className="hover:bg-slate-50"><td className="px-5 py-4 font-semibold text-slate-900">{receipt.receiptNumber}</td><td className="px-5 py-4">{new Date(receipt.receiptDate).toLocaleDateString('en-IN')}</td><td className="px-5 py-4">{receipt.supplierId?.name || '—'}</td><td className="px-5 py-4">{receipt.invoiceReference}</td><td className="px-5 py-4 text-right tabular-nums">{receipt.lines?.length || 0}</td><td className="px-5 py-4"><span className={receipt.status === 'posted' ? 'rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700' : 'rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700'}>{receipt.status}</span></td><td className="px-5 py-4 text-right">{receipt.status === 'draft' ? <button type="button" onClick={() => postReceipt(receipt._id)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">Post receipt</button> : <span className="text-xs text-slate-400">Posted</span>}</td></tr>)}
+              {filteredReceipts.map(receipt => <tr key={receipt._id} className="hover:bg-slate-50"><td className="px-5 py-4 font-semibold text-slate-900">{receipt.receiptNumber}</td><td className="px-5 py-4">{new Date(receipt.receiptDate).toLocaleDateString('en-IN')}</td><td className="px-5 py-4">{receipt.supplierId?.name || '—'}</td><td className="px-5 py-4">{receipt.invoiceReference}</td><td className="px-5 py-4 text-right tabular-nums">{receipt.lines?.length || 0}</td><td className="px-5 py-4"><span className={receipt.status === 'posted' ? 'rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700' : 'rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700'}>{receipt.status}</span></td><td className="px-5 py-4 text-right"><div className="inline-flex gap-2">{receipt.status === 'draft' && <><button type="button" onClick={() => openEditReceipt(receipt)} className="rounded-lg border border-blue-200 px-2.5 py-1.5 text-xs font-semibold text-blue-700">Edit</button><button type="button" onClick={() => postReceipt(receipt._id)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">Post</button></>}{receipt.status !== 'cancelled' && <button type="button" onClick={() => cancelReceipt(receipt)} className="rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700">Cancel</button>}{receipt.status === 'cancelled' && <span className="text-xs text-slate-400">Cancelled</span>}</div></td></tr>)}
               {!receipts.length && !loading && <tr><td colSpan={7} className="px-5 py-10 text-center text-slate-500">No reel receipts match these filters.</td></tr>}
             </tbody>
           </table>
