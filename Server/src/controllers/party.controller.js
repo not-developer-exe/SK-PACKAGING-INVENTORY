@@ -100,7 +100,11 @@ exports.getParties = async (req, res) => {
         : requestedType === 'job_worker'
           ? { $or: [{ isJobWorker: true }, { type: 'Job Worker' }] }
           : {};
-    const parties = await Party.find({ isActive: { $ne: false }, ...typeFilter, ...companyFilter(req) }).sort({ name: 1 }).lean();
+    const scope = companyFilter(req);
+    const partyFilter = requestedType === 'job_worker'
+      ? { isActive: { $ne: false }, $and: [scope, { $or: [{ isJobWorker: true }, { type: 'Job Worker' }] }] }
+      : { isActive: { $ne: false }, ...typeFilter, ...scope };
+    const parties = await Party.find(partyFilter).sort({ name: 1 }).lean();
     return res.json(parties.map(serializeParty));
   } catch (error) {
     console.error('[PARTIES] List failed:', error.message);
