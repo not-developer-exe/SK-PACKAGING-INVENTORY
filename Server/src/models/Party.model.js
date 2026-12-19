@@ -19,7 +19,7 @@ const partySchema = new mongoose.Schema({
   companyKey: { type: String, enum: ['sk-packaging', 'nsb-industrial-solutions'], default: 'sk-packaging', index: true },
   name: { type: String, required: true, trim: true },
   type: { type: String, enum: ['Customer', 'Supplier', 'Both', 'Job Worker'], required: true },
-  isJobWorker: { type: Boolean, default: false, index: true }
+  isJobWorker: { type: Boolean, default: false, index: true },
   phone: { type: String },
   email: { type: String, trim: true, lowercase: true },
   gstin: { type: String, trim: true, uppercase: true, match: /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/ },
