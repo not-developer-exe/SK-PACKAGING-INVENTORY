@@ -55,8 +55,11 @@ exports.issueToJobWorker = async (req,res) => {
   try {
     let order;
     await session.withTransaction(async()=>{
+      const workerScope = req.companyKey === 'nsb-industrial-solutions'
+        ? { companyKey: 'nsb-industrial-solutions' }
+        : { $or: [{ companyKey: req.companyKey || 'sk-packaging' }, { companyKey: { $exists: false } }] };
       const workerParty = mongoose.isValidObjectId(jobWorkerPartyId)
-        ? await Party.findOne({ _id: jobWorkerPartyId, isActive: { $ne: false }, ...((req.companyKey === 'nsb-industrial-solutions') ? { companyKey: req.companyKey } : { $or: [{ companyKey: req.companyKey || 'sk-packaging' }, { companyKey: { $exists: false } }] }), $or: [{ isJobWorker: true }, { type: 'Job Worker' }] }).session(session)
+        ? await Party.findOne({ _id: jobWorkerPartyId, isActive: { $ne: false }, $and: [workerScope, { $or: [{ isJobWorker: true }, { type: 'Job Worker' }] }] }).session(session)
         : null;
       if (mongoose.isValidObjectId(jobWorkerPartyId) && !workerParty) { const e = new Error('Select an active party marked as a job-worker.'); e.statusCode = 400; throw e; }
       const workerName = workerParty?.name || String(jobWorkerName).trim();
