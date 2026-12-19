@@ -23,7 +23,10 @@ const facingMaterialBatchSchema = new mongoose.Schema({
   jobWorkOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'JobWorkOrder' },
   inwardDate: { type: Date, required: true },
   notes: { type: String, trim: true, maxlength: 500 },
-  status: { type: String, enum: ['available', 'partial', 'consumed'], default: 'available' },
+  status: { type: String, enum: ['available', 'partial', 'consumed', 'voided'], default: 'available' },
+  voidedAt: { type: Date },
+  voidReason: { type: String, trim: true, maxlength: 500 },
+  voidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true });
 facingMaterialBatchSchema.index({ inwardDate: -1 });
