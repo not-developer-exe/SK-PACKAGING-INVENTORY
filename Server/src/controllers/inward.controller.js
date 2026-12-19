@@ -21,7 +21,7 @@ const toFiniteNumber = (value) => {
 // 1. Create Draft Receipt
 exports.createDraftReceipt = async (req, res) => {
   try {
-    const { supplierId, invoiceReference, receiptDate, notes, lines } = req.body || {};
+    const { supplierId, invoiceReference, receiptDate, notes, lines, stockLocationType = 'godown', stockLocationPartyId } = req.body || {};
 
     if (!mongoose.isValidObjectId(supplierId) ||
         typeof invoiceReference !== 'string' ||
@@ -36,6 +36,14 @@ exports.createDraftReceipt = async (req, res) => {
       : (isValidDateOnly(receiptDate) ? new Date(receiptDate + 'T00:00:00+05:30') : new Date(NaN));
     if (Number.isNaN(parsedReceiptDate.getTime())) {
       return res.status(400).json({ message: 'Receipt date must be a valid date.' });
+    }
+    if (!['godown', 'party'].includes(stockLocationType) || (stockLocationType === 'party' && !mongoose.isValidObjectId(stockLocationPartyId))) {
+      return res.status(400).json({ message: 'Select a valid physical stock location.' });
+    }
+    let stockLocationParty = null;
+    if (stockLocationType === 'party') {
+      stockLocationParty = await Party.findOne({ _id: stockLocationPartyId, isActive: { $ne: false }, ...companyFilter(req) });
+      if (!stockLocationParty) return res.status(400).json({ message: 'The selected stock location party is not active.' });
     }
 
     const invalidLine = lines.some((line) => {
@@ -99,6 +107,9 @@ exports.createDraftReceipt = async (req, res) => {
       receiptNumber,
       receiptDate: parsedReceiptDate,
       supplierId,
+      stockLocationType,
+      stockLocationPartyId: stockLocationParty?._id || null,
+      stockLocationLabel: stockLocationParty?.name || 'SK Godown',
       invoiceReference: invoiceReference.trim(),
       notes,
       lines: normalizedLines,
@@ -129,7 +140,7 @@ exports.getReceipts = async (req, res) => {
     }
     if (req.query.status && !['draft', 'posted', 'cancelled'].includes(req.query.status)) return res.status(400).json({ message: 'Invalid receipt status.' });
     if (req.query.status) filter.status = req.query.status;
-    const receipts = await InwardReceipt.find(filter).populate('supplierId', 'name gstin').sort({ receiptDate: -1, createdAt: -1 }).limit(1000);
+    const receipts = await InwardReceipt.find(filter).populate('supplierId', 'name gstin').populate('stockLocationPartyId', 'name').sort({ receiptDate: -1, createdAt: -1 }).limit(1000);
     return res.json({ receipts });
   } catch (error) {
     console.error('[INWARD] Receipt query failed:', error.message);
@@ -233,6 +244,9 @@ exports.postReceipt = async (req, res) => {
             quality: line.quality,
             supplierId: receipt.supplierId,
             inwardReceiptId: receipt._id,
+            stockLocationType: receipt.stockLocationType || 'godown',
+            stockLocationPartyId: receipt.stockLocationPartyId || null,
+            stockLocationLabel: receipt.stockLocationLabel || 'SK Godown',
             batchReference: line.supplierBatchRef || receipt.invoiceReference,
             originalWeightKg: reelWeightsKg[i],
             remainingWeightKg: reelWeightsKg[i],
