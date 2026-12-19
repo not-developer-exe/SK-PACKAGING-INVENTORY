@@ -31,7 +31,7 @@ const jobWorkOrderSchema = new mongoose.Schema({
   status: { type: String, enum: ['issued', 'partial_return', 'completed', 'cancelled'], default: 'issued' },
   cancellationReason: { type: String, trim: true, maxlength: 500 },
   cancelledAt: { type: Date },
-  cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
+  cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   returns: [{
     returnDate: { type: Date, required: true },
     sheets: { type: Number, required: true },
