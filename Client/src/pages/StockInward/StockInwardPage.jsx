@@ -8,12 +8,15 @@ import { toLocalDateInput } from '../../lib/date';
 import PortalDialog from '../../components/PortalDialog';
 
 const blankReelLine = () => ({ reelWidthInches: '', bf: '', gsm: '', quality: 'Natural', reelCount: '', totalWeightKg: '', ratePerKg: '', freightCharges: 0, otherCharges: 0, supplierBatchRef: '', reelWeightsKg: '' });
-const blankDuplex = () => ({ lengthInches: '', widthInches: '', sheetCount: '', totalWeightKg: '', ratePerKg: '', supplierName: '', inwardDate: toLocalDateInput(), notes: '' });
+const blankDuplex = () => ({ lengthInches: '', widthInches: '', sheetCount: '', totalWeightKg: '', ratePerKg: '', supplierId: '', stockLocationType: 'godown', stockLocationPartyId: '', inwardDate: toLocalDateInput(), notes: '' });
 const kg = value => Number(value?.$numberDecimal ?? value ?? 0);
 
 export default function StockInwardPage() {
   const [receipts, setReceipts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
+  const [parties, setParties] = useState([]);
+  const [reelLocationType, setReelLocationType] = useState('godown');
+  const [reelLocationPartyId, setReelLocationPartyId] = useState('');
   const [duplexBatches, setDuplexBatches] = useState([]);
   const [duplexSearch, setDuplexSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -35,13 +38,15 @@ export default function StockInwardPage() {
   const load = async (dateParams = {}) => {
     setLoading(true);
     try {
-      const [recData, supData, batches] = await Promise.all([
+      const [recData, supData, partyData, batches] = await Promise.all([
         inwardService.getReceipts(dateParams),
         partiesService.getSuppliers(),
+        partiesService.getAllParties(),
         pastingService.getFacingMaterial()
       ]);
       setReceipts(recData || []);
       setSuppliers(supData || []);
+      setParties(partyData || []);
       setDuplexBatches((batches || []).filter(batch => batch.materialType === 'duplex'));
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Unable to load stock inward data.');
@@ -91,6 +96,7 @@ export default function StockInwardPage() {
     setSuccess('');
     try {
       if (!supplierId) throw new Error('Select a supplier before saving the reel receipt.');
+      if (reelLocationType === 'party' && !reelLocationPartyId) throw new Error('Select the party where the reels are physically stored.');
       if (!invoiceReference.trim()) throw new Error('Enter the supplier invoice reference.');
       if (!receiptDate || !lines.length) throw new Error('Select a receipt date and add at least one reel specification.');
       for (const [index, line] of lines.entries()) {
@@ -120,6 +126,8 @@ export default function StockInwardPage() {
       }
       await inwardService.createDraft({
         supplierId,
+        stockLocationType: reelLocationType,
+        stockLocationPartyId: reelLocationType === 'party' ? reelLocationPartyId : undefined,
         invoiceReference,
         receiptDate,
         notes,
@@ -163,10 +171,14 @@ export default function StockInwardPage() {
         sheetCount: Number(duplex.sheetCount),
         totalWeightKg: Number(duplex.totalWeightKg),
         ratePerKg: Number(duplex.ratePerKg),
-        supplierName: duplex.supplierName.trim(),
+        supplierId: duplex.supplierId,
+        stockLocationType: duplex.stockLocationType,
+        stockLocationPartyId: duplex.stockLocationType === 'party' ? duplex.stockLocationPartyId : undefined,
         inwardDate: duplex.inwardDate,
         notes: duplex.notes.trim()
       };
+      if (!duplex.supplierId) throw new Error('Select the supplier / source party for Duplex inward.');
+      if (duplex.stockLocationType === 'party' && !duplex.stockLocationPartyId) throw new Error('Select where the Duplex sheets are physically stored.');
       if (!duplex.lengthInches || !duplex.widthInches || !duplex.sheetCount || !duplex.totalWeightKg || duplex.ratePerKg === '' || !payload.inwardDate) {
         throw new Error('Complete the Duplex date, size, quantity, weight and rate.');
       }
