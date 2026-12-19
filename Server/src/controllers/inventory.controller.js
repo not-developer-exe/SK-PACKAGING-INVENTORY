@@ -6,6 +6,7 @@ const FinishedBox = require("../models/FinishedBox.model");
 const RawMaterial = require("../models/RawMaterial.model");
 const TukdeUnit = require("../models/TukdeUnit.model");
 const OpeningStockSnapshot = require("../models/OpeningStockSnapshot.model");
+const JobWorkOrder = require("../models/JobWorkOrder.model");
 
 const companyFilter = (req) => req.companyKey === 'nsb-industrial-solutions'
   ? { companyKey: 'nsb-industrial-solutions' }
@@ -94,6 +95,7 @@ exports.getPhysicalReels = async (req, res) => {
       .populate("supplierId", "name")
       .populate("inwardReceiptId", "receiptDate")
       .populate("openingStockAdjustmentId", "adjustmentDate")
+      .populate("stockLocationPartyId", "name")
       .sort({ createdAt: 1 });
 
     // FIFO follows the original receipt/stock-entry date, not when a backdated record was entered.
@@ -120,11 +122,12 @@ exports.getPhysicalReels = async (req, res) => {
 exports.getStockRegisterOverview = async (req, res) => {
   try {
     const scope = companyFilter(req);
-    const [reels, corrugatedSheets, cutSheetBatches, facingMaterials, finishedGoods, rawMaterials, tukdeUnits, openingBaseline] = await Promise.all([
+    const [reels, corrugatedSheets, cutSheetBatches, facingMaterials, finishedGoods, rawMaterials, tukdeUnits, openingBaseline, jobWorkOrders] = await Promise.all([
       ReelUnit.find({ ...scope, status: { $in: ['available', 'partial'] }, remainingWeightKg: { $gt: 0 } })
         .populate('supplierId', 'name')
         .populate('inwardReceiptId', 'receiptNumber invoiceReference receiptDate')
         .populate('openingStockAdjustmentId', 'adjustmentDate')
+        .populate('stockLocationPartyId', 'name')
         .sort({ reelCode: 1 }).lean(),
       CorrugatedSheet.find({ ...scope, status: 'available', sheetCount: { $gt: 0 } })
         .populate('productionRunId', 'runNumber runDate')
@@ -133,13 +136,15 @@ exports.getStockRegisterOverview = async (req, res) => {
       CutSheetBatch.find({ ...scope, status: { $in: ['available', 'partially_used'] }, remainingSheets: { $gt: 0 } })
         .sort({ cutDate: -1, createdAt: -1 }).lean(),
       FacingMaterialBatch.find({ ...scope, status: { $in: ['available', 'partial'] }, remainingSheets: { $gt: 0 } })
+        .populate('sourcePartyId', 'name type').populate('stockLocationPartyId', 'name').populate('jobWorkerPartyId', 'name')
         .sort({ inwardDate: -1, createdAt: -1 }).lean(),
       FinishedBox.find({ ...scope, quantityAvailable: { $gt: 0 } })
         .populate('customerId', 'name')
         .sort({ manufacturedAt: -1, createdAt: -1 }).lean(),
       RawMaterial.find({ ...scope, isActive: true }).sort({ category: 1, name: 1 }).lean(),
       TukdeUnit.find({ ...scope, status: { $in: ['available', 'partial', 'pending_specification'] }, remainingWeightKg: { $gt: 0 } }).sort({ tukdeType: 1, quality: 1, bf: 1, gsm: 1, widthInches: 1 }).lean(),
-      OpeningStockSnapshot.find({ ...scope }).sort({ stockDate: 1, categoryLabel: 1 }).lean()
+      OpeningStockSnapshot.find({ ...scope }).sort({ stockDate: 1, categoryLabel: 1 }).lean(),
+      JobWorkOrder.find({ ...scope, status: { $in: ['issued', 'partial_return'] } }).populate('jobWorkerPartyId', 'name').sort({ issueDate: -1 }).limit(1000).lean()
     ]);
 
     return res.json({
@@ -151,7 +156,8 @@ exports.getStockRegisterOverview = async (req, res) => {
         finishedGoods,
         rawMaterials,
         tukdeUnits,
-        openingBaseline
+        openingBaseline,
+        jobWorkOrders
       },
       generatedAt: new Date().toISOString()
     });

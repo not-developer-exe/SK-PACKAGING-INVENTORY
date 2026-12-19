@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Package, Layers, Boxes, FileSpreadsheet, ClipboardList, Search, ChevronDown,
   ChevronRight, RefreshCw, CalendarDays, Loader2, ArrowDownRight, ArrowUpRight,
@@ -12,6 +12,7 @@ const number = value => Number(value?.$numberDecimal ?? value ?? 0);
 const qty = value => number(value).toLocaleString('en-IN', { maximumFractionDigits: 3 });
 const weight = value => number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const shortDate = value => value ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+const locationOf = row => row?.stockLocationPartyId?.name || row?.stockLocationLabel || (String(row?.supplierName || '').toUpperCase().includes('JAI MATA DI') ? 'JAI MATA DI PAPER' : 'SK Godown');
 const materialLabel = value => ({
   printed: 'Printed',
   printed_laminated: 'Printed + laminated',
@@ -47,12 +48,13 @@ const groupBy = (rows, keyFor, labelFor) => {
 
 export default function StockLedgerPage() {
   const [tab, setTab] = useState('stock');
-  const [stock, setStock] = useState({ reels: [], corrugatedSheets: [], cutSheetBatches: [], facingMaterials: [], finishedGoods: [], rawMaterials: [], tukdeUnits: [] });
+  const [stock, setStock] = useState({ reels: [], corrugatedSheets: [], cutSheetBatches: [], facingMaterials: [], finishedGoods: [], rawMaterials: [], tukdeUnits: [], jobWorkOrders: [] });
   const [stockLoading, setStockLoading] = useState(true);
   const [stockError, setStockError] = useState('');
   const [search, setSearch] = useState('');
-  const [expandedSections, setExpandedSections] = useState({});
+  const [expandedSections, setExpandedSections] = useState({ reels: true, facing: true, jobWorkHeld: true });
   const [expandedGroups, setExpandedGroups] = useState({});
+  const didAutoExpandStock = useRef(false);
   const [expandedBaseline, setExpandedBaseline] = useState({});
   const [movements, setMovements] = useState([]);
   const [movementLoading, setMovementLoading] = useState(false);
@@ -97,13 +99,14 @@ export default function StockLedgerPage() {
   const matches = (row, values) => !query || values.some(value => String(value ?? '').toLowerCase().includes(query));
 
   const sections = useMemo(() => {
-    const reels = (stock.reels || []).filter(row => matches(row, [row.reelCode, row.reelWidthInches, row.bf, row.gsm, row.quality, row.supplierId?.name, row.batchReference]));
+    const reels = (stock.reels || []).filter(row => matches(row, [row.reelCode, row.reelWidthInches, row.bf, row.gsm, row.quality, row.supplierId?.name, row.batchReference, locationOf(row)]));
     const corrugated = (stock.corrugatedSheets || []).filter(row => matches(row, [row.ply, row.lengthInches, row.widthInches, row.productionRunId?.runNumber, row.pastingRunId?.runNumber]));
     const cutSheets = (stock.cutSheetBatches || []).filter(row => matches(row, [row.batchNumber, row.lengthInches, row.widthInches, ...(row.sourceReels || []).map(item => item.reelCode)]));
-    const facing = (stock.facingMaterials || []).filter(row => matches(row, [materialLabel(row.materialType), row.batchNumber, row.lengthInches, row.widthInches, row.supplierName]));
+    const facing = (stock.facingMaterials || []).filter(row => matches(row, [materialLabel(row.materialType), row.batchNumber, row.lengthInches, row.widthInches, row.supplierName, row.sourcePartyId?.name, row.jobWorkerPartyId?.name, locationOf(row)]));
     const finished = (stock.finishedGoods || []).filter(row => matches(row, [row.batchNumber, row.itemName, row.customerId?.name, row.ply, row.dimensions?.length, row.dimensions?.width, row.dimensions?.height]));
     const raw = (stock.rawMaterials || []).filter(row => matches(row, [row.code, row.name, row.category, row.uom]));
     const tukde = (stock.tukdeUnits || []).filter(row => matches(row, [row.tukdeCode, row.tukdeType, row.sourceGroup, row.widthInches, row.bf, row.gsm, row.quality, row.status]));
+    const jobWorkHeld = (stock.jobWorkOrders || []).filter(row => matches(row, [row.orderNumber, row.jobWorkerName, row.jobWorkerPartyId?.name, row.materialType, row.lengthInches, row.widthInches]));
 
     const reelGroups = groupBy(reels, row => [row.reelWidthInches, row.bf, row.gsm, row.quality].join('|'),
       row => row.reelWidthInches + ' inch · BF ' + row.bf + ' · ' + row.gsm + ' GSM · ' + row.quality);
@@ -126,8 +129,8 @@ export default function StockLedgerPage() {
       group.weightKg = group.rows.reduce((sum, row) => sum + number(row.remainingWeightKg), 0);
     });
 
-    const facingGroups = groupBy(facing, row => [row.materialType, row.lengthInches, row.widthInches].join('|'),
-      row => materialLabel(row.materialType) + ' · ' + row.lengthInches + ' × ' + row.widthInches + ' in');
+    const facingGroups = groupBy(facing, row => [row.materialType, row.lengthInches, row.widthInches, locationOf(row)].join('|'),
+      row => materialLabel(row.materialType) + ' · ' + row.lengthInches + ' × ' + row.widthInches + ' in · ' + locationOf(row));
     facingGroups.forEach(group => {
       group.quantity = group.rows.reduce((sum, row) => sum + Number(row.remainingSheets || 0), 0);
       group.weightKg = group.rows.reduce((sum, row) => sum + number(row.remainingWeightKg), 0);
@@ -151,6 +154,16 @@ export default function StockLedgerPage() {
     tukdeGroups.forEach(group => {
       group.quantity = group.rows.length;
       group.weightKg = group.rows.reduce((sum, row) => sum + number(row.remainingWeightKg), 0);
+    });
+
+    const heldGroups = groupBy(jobWorkHeld, row => row.jobWorkerPartyId?._id || row.jobWorkerPartyId || row.jobWorkerName,
+      row => row.jobWorkerPartyId?.name || row.stockLocationLabel || row.jobWorkerName || 'External job-worker');
+    heldGroups.forEach(group => {
+      group.quantity = group.rows.reduce((sum, row) => sum + Math.max(0, Number(row.issuedSheets || 0) - Number(row.returnedSheets || 0) - Number(row.wastageSheets || 0)), 0);
+      group.weightKg = group.rows.reduce((sum, row) => {
+        const held = Math.max(0, Number(row.issuedSheets || 0) - Number(row.returnedSheets || 0) - Number(row.wastageSheets || 0));
+        return sum + (Number(row.issuedSheets || 0) > 0 ? Number(row.issuedWeightKg || 0) * held / Number(row.issuedSheets) : 0);
+      }, 0);
     });
 
     const rawGroups = groupBy(raw, row => row.category || 'other', row => String(row.category || 'Other').replaceAll('_', ' '));
@@ -191,6 +204,11 @@ export default function StockLedgerPage() {
         quantityLabel: 'sheets', weightLabel: 'remaining weight'
       },
       {
+        key: 'jobWorkHeld', title: 'Stock at external job-workers', description: 'Material currently issued to printers and processors; it is outside SK Godown until returned.',
+        icon: Factory, groups: heldGroups, totalQuantity: heldGroups.reduce((sum, group) => sum + group.quantity, 0),
+        totalWeight: heldGroups.reduce((sum, group) => sum + group.weightKg, 0), quantityLabel: 'sheets held', weightLabel: 'issued weight remaining'
+      },
+      {
         key: 'finished', title: 'Finished boxes', description: 'Box batches grouped by product, customer and ply specification.',
         icon: Boxes, groups: boxGroups, totalQuantity: finished.reduce((sum, row) => sum + Number(row.quantityAvailable || 0), 0),
         totalWeight: 0, quantityLabel: 'boxes', weightLabel: ''
@@ -202,6 +220,16 @@ export default function StockLedgerPage() {
       }
     ];
   }, [stock, query]);
+
+  useEffect(() => {
+    if (stockLoading || didAutoExpandStock.current) return;
+    const defaults = {};
+    sections.filter(section => ['reels', 'facing', 'jobWorkHeld'].includes(section.key)).forEach(section => {
+      section.groups.forEach(group => { defaults[section.key + ':' + group.key] = true; });
+    });
+    setExpandedGroups(current => ({ ...defaults, ...current }));
+    didAutoExpandStock.current = true;
+  }, [stockLoading, sections]);
 
   const toggleSection = key => setExpandedSections(current => ({ ...current, [key]: !current[key] }));
   const toggleGroup = key => setExpandedGroups(current => ({ ...current, [key]: !current[key] }));
@@ -218,8 +246,8 @@ export default function StockLedgerPage() {
     if (sectionKey === 'reels') return (
       <div className="overflow-x-auto">
         <table className="w-full min-w-[850px] text-left text-xs">
-          <thead className="bg-slate-50 uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-2.5">Reel code</th><th className="px-4 py-2.5">Supplier / source</th><th className="px-4 py-2.5">Received</th><th className="px-4 py-2.5 text-right">Original kg</th><th className="px-4 py-2.5 text-right">Balance kg</th><th className="px-4 py-2.5 text-right">Rate / kg</th><th className="px-4 py-2.5">Status</th></tr></thead>
-          <tbody className="divide-y divide-slate-100">{group.rows.map(row => <tr key={row._id} className="hover:bg-white"><td className="px-4 py-3 font-semibold text-slate-800">{row.reelCode}</td><td className="px-4 py-3">{row.supplierId?.name || row.inwardReceiptId?.receiptNumber || (row.sourceType === 'opening_balance' ? 'Opening stock' : '—')}</td><td className="px-4 py-3">{shortDate(row.inwardReceiptId?.receiptDate || row.openingStockAdjustmentId?.adjustmentDate || row.createdAt)}</td><td className="px-4 py-3 text-right tabular-nums">{weight(row.originalWeightKg)}</td><td className="px-4 py-3 text-right font-semibold tabular-nums">{weight(row.remainingWeightKg)}</td><td className="px-4 py-3 text-right tabular-nums">₹{weight(row.landedRatePerKg || row.ratePerKg)}</td><td className="px-4 py-3"><span className="rounded-full bg-emerald-50 px-2 py-1 font-semibold text-emerald-700">{row.status}</span></td></tr>)}</tbody>
+          <thead className="bg-slate-50 uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-2.5">Reel code</th><th className="px-4 py-2.5">Supplier / source</th><th className="px-4 py-2.5">Received</th><th className="px-4 py-2.5">Physical location</th><th className="px-4 py-2.5 text-right">Original kg</th><th className="px-4 py-2.5 text-right">Balance kg</th><th className="px-4 py-2.5 text-right">Rate / kg</th><th className="px-4 py-2.5">Status</th></tr></thead>
+          <tbody className="divide-y divide-slate-100">{group.rows.map(row => <tr key={row._id} className="hover:bg-white"><td className="px-4 py-3 font-semibold text-slate-800">{row.reelCode}</td><td className="px-4 py-3">{row.supplierId?.name || row.inwardReceiptId?.receiptNumber || (row.sourceType === 'opening_balance' ? 'Opening stock' : '—')}</td><td className="px-4 py-3">{shortDate(row.inwardReceiptId?.receiptDate || row.openingStockAdjustmentId?.adjustmentDate || row.createdAt)}</td><td className="px-4 py-3"><span className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">{locationOf(row)}</span></td><td className="px-4 py-3 text-right tabular-nums">{weight(row.originalWeightKg)}</td><td className="px-4 py-3 text-right font-semibold tabular-nums">{weight(row.remainingWeightKg)}</td><td className="px-4 py-3 text-right tabular-nums">₹{weight(row.landedRatePerKg || row.ratePerKg)}</td><td className="px-4 py-3"><span className="rounded-full bg-emerald-50 px-2 py-1 font-semibold text-emerald-700">{row.status}</span></td></tr>)}</tbody>
         </table>
       </div>
     );
@@ -240,8 +268,19 @@ export default function StockLedgerPage() {
 
     if (sectionKey === 'facing') return (
       <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs">
-        <thead className="bg-slate-50 uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-2.5">Batch</th><th className="px-4 py-2.5">Material</th><th className="px-4 py-2.5">Received</th><th className="px-4 py-2.5 text-right">Sheets left</th><th className="px-4 py-2.5 text-right">Kg left</th><th className="px-4 py-2.5 text-right">Rate / kg</th><th className="px-4 py-2.5">Supplier</th></tr></thead>
-        <tbody className="divide-y divide-slate-100">{group.rows.map(row => <tr key={row._id}><td className="px-4 py-3 font-semibold text-slate-800">{row.batchNumber}</td><td className="px-4 py-3">{materialLabel(row.materialType)}</td><td className="px-4 py-3">{shortDate(row.inwardDate)}</td><td className="px-4 py-3 text-right tabular-nums">{qty(row.remainingSheets)}</td><td className="px-4 py-3 text-right tabular-nums">{weight(row.remainingWeightKg)}</td><td className="px-4 py-3 text-right tabular-nums">₹{weight(row.ratePerKg)}</td><td className="px-4 py-3">{row.supplierName || '—'}</td></tr>)}</tbody>
+        <thead className="bg-slate-50 uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-2.5">Batch</th><th className="px-4 py-2.5">Material</th><th className="px-4 py-2.5">Received</th><th className="px-4 py-2.5 text-right">Sheets left</th><th className="px-4 py-2.5 text-right">Kg left</th><th className="px-4 py-2.5 text-right">Rate / kg</th><th className="px-4 py-2.5">Source party</th><th className="px-4 py-2.5">Physical location</th></tr></thead>
+        <tbody className="divide-y divide-slate-100">{group.rows.map(row => <tr key={row._id}><td className="px-4 py-3 font-semibold text-slate-800">{row.batchNumber}</td><td className="px-4 py-3">{materialLabel(row.materialType)}</td><td className="px-4 py-3">{shortDate(row.inwardDate)}</td><td className="px-4 py-3 text-right tabular-nums">{qty(row.remainingSheets)}</td><td className="px-4 py-3 text-right tabular-nums">{weight(row.remainingWeightKg)}</td><td className="px-4 py-3 text-right tabular-nums">₹{weight(row.ratePerKg)}</td><td className="px-4 py-3">{row.sourcePartyId?.name || row.supplierName || row.jobWorkerPartyId?.name || row.jobWorkerName || '—'}</td><td className="px-4 py-3"><span className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">{locationOf(row)}</span></td></tr>)}</tbody>
+      </table></div>
+    );
+
+    if (sectionKey === 'jobWorkHeld') return (
+      <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-xs">
+        <thead className="bg-slate-50 uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-2.5">Order</th><th className="px-4 py-2.5">Job-worker / location</th><th className="px-4 py-2.5">Material / size</th><th className="px-4 py-2.5 text-right">Issued sheets</th><th className="px-4 py-2.5 text-right">Returned</th><th className="px-4 py-2.5 text-right">Wastage</th><th className="px-4 py-2.5 text-right">Still held</th><th className="px-4 py-2.5 text-right">Estimated kg held</th></tr></thead>
+        <tbody className="divide-y divide-slate-100">{group.rows.map(row => {
+          const heldSheets = Math.max(0, Number(row.issuedSheets || 0) - Number(row.returnedSheets || 0) - Number(row.wastageSheets || 0));
+          const heldKg = Number(row.issuedSheets || 0) > 0 ? Number(row.issuedWeightKg || 0) * heldSheets / Number(row.issuedSheets) : 0;
+          return <tr key={row._id}><td className="px-4 py-3 font-semibold text-slate-800">{row.orderNumber}</td><td className="px-4 py-3">{row.jobWorkerPartyId?.name || row.jobWorkerName}<span className="mt-1 block text-[10px] font-semibold text-amber-700">At external processor</span></td><td className="px-4 py-3">{materialLabel(row.materialType)} · {row.lengthInches} × {row.widthInches} in</td><td className="px-4 py-3 text-right">{qty(row.issuedSheets)}</td><td className="px-4 py-3 text-right">{qty(row.returnedSheets)}</td><td className="px-4 py-3 text-right">{qty(row.wastageSheets)}</td><td className="px-4 py-3 text-right font-semibold">{qty(heldSheets)}</td><td className="px-4 py-3 text-right">{weight(heldKg)}</td></tr>;
+        })}</tbody>
       </table></div>
     );
 

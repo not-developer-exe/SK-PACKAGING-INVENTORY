@@ -7,7 +7,7 @@ import DateRangeFilter from '../../components/DateRangeFilter';
 import { toLocalDateInput } from '../../lib/date';
 import { useDialogs } from '../../context/DialogContext';
 
-const emptyForm = { name: '', type: 'Customer', phone: '', email: '', gstin: '', legalName: '', tradeName: '', registeredAddress: '', pincode: '', city: '', stateName: '', registrationStatus: '', stateCode: '', bankAccountHolderName: '', bankAccountNumber: '', bankIfsc: '', bankName: '', bankBranch: '', bankVerificationToken: '', bankVerificationStatus: 'not_verified', openingBalance: '0' };
+const emptyForm = { name: '', type: 'Customer', isJobWorker: false, phone: '', email: '', gstin: '', legalName: '', tradeName: '', registeredAddress: '', pincode: '', city: '', stateName: '', registrationStatus: '', stateCode: '', bankAccountHolderName: '', bankAccountNumber: '', bankIfsc: '', bankName: '', bankBranch: '', bankVerificationToken: '', bankVerificationStatus: 'not_verified', openingBalance: '0' };
 const money = (value) => '₹' + Math.abs(Number(value || 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
 export default function PartyMasterPage({ company = 'sk' }) {
@@ -103,7 +103,7 @@ export default function PartyMasterPage({ company = 'sk' }) {
   const filteredParties = useMemo(() => parties.filter((party) => {
     const term = search.trim().toLowerCase();
     const matchesSearch = !term || [party.name, party.legalName, party.tradeName, party.gstin, party.phone, party.email].some((value) => String(value || '').toLowerCase().includes(term));
-    const matchesType = typeFilter === 'All' || party.type === typeFilter || party.type === 'Both';
+    const matchesType = typeFilter === 'All' || (typeFilter === 'Job Worker' ? (party.isJobWorker === true || party.type === 'Job Worker') : party.type === typeFilter || party.type === 'Both');
     return matchesSearch && matchesType;
   }), [parties, search, typeFilter]);
 
@@ -118,7 +118,7 @@ export default function PartyMasterPage({ company = 'sk' }) {
   const openEdit = (party) => {
     setEditingParty(party);
     setRevealedBankDetails(null);
-    setPartyForm({ name: party.name || '', type: party.type || 'Customer', phone: party.phone || '', email: party.email || '', gstin: party.gstin || '', legalName: party.legalName || '', tradeName: party.tradeName || '', registeredAddress: party.registeredAddress || '', pincode: party.pincode || '', city: party.city || '', stateName: party.stateName || '', registrationStatus: party.registrationStatus || '', stateCode: party.stateCode || '', bankAccountHolderName: party.bankAccountHolderName || '', bankAccountNumber: '', bankIfsc: party.bankIfsc || '', bankName: party.bankName || '', bankBranch: party.bankBranch || '', bankVerificationToken: '', bankVerificationStatus: party.bankVerificationStatus || 'not_verified', openingBalance: '0' });
+    setPartyForm({ name: party.name || '', type: party.type || 'Customer', isJobWorker: party.isJobWorker === true || party.type === 'Job Worker', phone: party.phone || '', email: party.email || '', gstin: party.gstin || '', legalName: party.legalName || '', tradeName: party.tradeName || '', registeredAddress: party.registeredAddress || '', pincode: party.pincode || '', city: party.city || '', stateName: party.stateName || '', registrationStatus: party.registrationStatus || '', stateCode: party.stateCode || '', bankAccountHolderName: party.bankAccountHolderName || '', bankAccountNumber: '', bankIfsc: party.bankIfsc || '', bankName: party.bankName || '', bankBranch: party.bankBranch || '', bankVerificationToken: '', bankVerificationStatus: party.bankVerificationStatus || 'not_verified', openingBalance: '0' });
     setError('');
     setShowPartyModal(true);
   };
@@ -205,7 +205,7 @@ export default function PartyMasterPage({ company = 'sk' }) {
     try {
       if (editingParty) {
         const { data } = await axiosClient.patch(apiBase + '/' + editingParty._id, {
-          name: partyForm.name, type: partyForm.type, phone: partyForm.phone, email: partyForm.email, gstin: partyForm.gstin, legalName: partyForm.legalName, tradeName: partyForm.tradeName, registeredAddress: partyForm.registeredAddress, pincode: partyForm.pincode, city: partyForm.city, stateName: partyForm.stateName, registrationStatus: partyForm.registrationStatus, stateCode: partyForm.stateCode, bankAccountHolderName: partyForm.bankAccountHolderName, bankAccountNumber: partyForm.bankAccountNumber, bankIfsc: partyForm.bankIfsc, bankName: partyForm.bankName, bankBranch: partyForm.bankBranch, bankVerificationToken: partyForm.bankVerificationToken
+          name: partyForm.name, type: partyForm.type, isJobWorker: partyForm.isJobWorker, phone: partyForm.phone, email: partyForm.email, gstin: partyForm.gstin, legalName: partyForm.legalName, tradeName: partyForm.tradeName, registeredAddress: partyForm.registeredAddress, pincode: partyForm.pincode, city: partyForm.city, stateName: partyForm.stateName, registrationStatus: partyForm.registrationStatus, stateCode: partyForm.stateCode, bankAccountHolderName: partyForm.bankAccountHolderName, bankAccountNumber: partyForm.bankAccountNumber, bankIfsc: partyForm.bankIfsc, bankName: partyForm.bankName, bankBranch: partyForm.bankBranch, bankVerificationToken: partyForm.bankVerificationToken
         });
         setParties((current) => current.map((item) => item._id === data._id ? data : item));
         if (selectedParty?._id === data._id) setSelectedParty(data);
@@ -440,7 +440,7 @@ export default function PartyMasterPage({ company = 'sk' }) {
         <div className="overflow-hidden rounded-2xl border bg-white">
           <div className="flex flex-wrap gap-3 border-b bg-slate-50 p-4">
             <div className="relative min-w-[220px] flex-1"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search party name..." className="w-full rounded-lg border bg-white py-2 pl-9 pr-3 text-sm" /></div>
-            <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="rounded-lg border bg-white px-3 py-2 text-sm"><option>All</option><option>Customer</option><option>Supplier</option></select>
+            <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="rounded-lg border bg-white px-3 py-2 text-sm"><option>All</option><option>Customer</option><option>Supplier</option><option>Job Worker</option></select>
             <button onClick={loadParties} className="rounded-lg border bg-white px-3 py-2 text-sm">Refresh</button>
           </div>
           {loading ? <p className="p-8 text-center text-sm text-slate-500">Loading parties...</p> : (
@@ -497,9 +497,13 @@ export default function PartyMasterPage({ company = 'sk' }) {
           <div className="erp-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
           <label className="block text-sm">Firm / display name<input required minLength="2" value={partyForm.name} onChange={(e) => setPartyForm({ ...partyForm, name: e.target.value })} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
           <div className="grid grid-cols-2 gap-3">
-            <label className="block text-sm">Type<select value={partyForm.type} onChange={(e) => setPartyForm({ ...partyForm, type: e.target.value })} className="mt-1 w-full rounded-lg border bg-white px-3 py-2"><option>Customer</option><option>Supplier</option><option>Both</option></select></label>
+            <label className="block text-sm">Type<select value={partyForm.type} onChange={(e) => setPartyForm({ ...partyForm, type: e.target.value, isJobWorker: e.target.value === 'Job Worker' ? true : partyForm.isJobWorker })} className="mt-1 w-full rounded-lg border bg-white px-3 py-2"><option>Customer</option><option>Supplier</option><option>Both</option><option>Job Worker</option></select></label>
             <label className="block text-sm">Phone<input value={partyForm.phone} onChange={(e) => setPartyForm({ ...partyForm, phone: e.target.value })} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
           </div>
+          <label className="flex items-start gap-2 rounded-lg border border-blue-100 bg-blue-50/50 p-3 text-sm text-slate-700">
+            <input type="checkbox" checked={partyForm.isJobWorker} onChange={(e) => setPartyForm({ ...partyForm, isJobWorker: e.target.checked })} className="mt-0.5 rounded border-slate-300"/>
+            <span><strong className="block">Also mark as job-worker / processor</strong><span className="text-xs text-slate-500">Use this for printers and outside processors. A party can be a supplier and a job-worker at the same time.</span></span>
+          </label>
           <label className="block text-sm">GSTIN<div className="mt-1 flex gap-2"><input maxLength="15" value={partyForm.gstin} onChange={(e) => setPartyForm({ ...partyForm, gstin: e.target.value.toUpperCase() })} placeholder="15-character GSTIN" className="w-full rounded-lg border px-3 py-2 uppercase" /><button type="button" onClick={lookupGstin} disabled={gstinLoading || !partyForm.gstin} className="shrink-0 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 disabled:opacity-50">{gstinLoading ? 'Fetching…' : 'Fetch GST details'}</button></div></label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block text-sm">Legal name<input value={partyForm.legalName} onChange={(e) => setPartyForm({ ...partyForm, legalName: e.target.value })} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>

@@ -8,12 +8,15 @@ import { toLocalDateInput } from '../../lib/date';
 import PortalDialog from '../../components/PortalDialog';
 
 const blankReelLine = () => ({ reelWidthInches: '', bf: '', gsm: '', quality: 'Natural', reelCount: '', totalWeightKg: '', ratePerKg: '', freightCharges: 0, otherCharges: 0, supplierBatchRef: '', reelWeightsKg: '' });
-const blankDuplex = () => ({ lengthInches: '', widthInches: '', sheetCount: '', totalWeightKg: '', ratePerKg: '', supplierName: '', inwardDate: toLocalDateInput(), notes: '' });
+const blankDuplex = () => ({ lengthInches: '', widthInches: '', sheetCount: '', totalWeightKg: '', ratePerKg: '', supplierId: '', stockLocationType: 'godown', stockLocationPartyId: '', inwardDate: toLocalDateInput(), notes: '' });
 const kg = value => Number(value?.$numberDecimal ?? value ?? 0);
 
 export default function StockInwardPage() {
   const [receipts, setReceipts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
+  const [parties, setParties] = useState([]);
+  const [reelLocationType, setReelLocationType] = useState('godown');
+  const [reelLocationPartyId, setReelLocationPartyId] = useState('');
   const [duplexBatches, setDuplexBatches] = useState([]);
   const [duplexSearch, setDuplexSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -25,23 +28,37 @@ export default function StockInwardPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [supplierFilter, setSupplierFilter] = useState('');
+  const [receiptSearch, setReceiptSearch] = useState('');
+  const [editingReceipt, setEditingReceipt] = useState(null);
+  const [receiptCancelTarget, setReceiptCancelTarget] = useState(null);
+  const [receiptCancelReason, setReceiptCancelReason] = useState('');
+  const [receiptActionBusy, setReceiptActionBusy] = useState(false);
+  const [receiptActionError, setReceiptActionError] = useState('');
   const [supplierId, setSupplierId] = useState('');
   const [invoiceReference, setInvoiceReference] = useState('');
   const [receiptDate, setReceiptDate] = useState(toLocalDateInput());
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState([blankReelLine()]);
   const [duplex, setDuplex] = useState(blankDuplex());
+  const [editingDuplexBatch, setEditingDuplexBatch] = useState(null);
+  const [duplexCorrectionReason, setDuplexCorrectionReason] = useState('');
+  const [reversingDuplexBatch, setReversingDuplexBatch] = useState(null);
+  const [duplexReverseReason, setDuplexReverseReason] = useState('');
+  const [duplexActionBusy, setDuplexActionBusy] = useState(false);
+  const [duplexActionError, setDuplexActionError] = useState('');
 
   const load = async (dateParams = {}) => {
     setLoading(true);
     try {
-      const [recData, supData, batches] = await Promise.all([
+      const [recData, supData, partyData, batches] = await Promise.all([
         inwardService.getReceipts(dateParams),
         partiesService.getSuppliers(),
+        partiesService.getAllParties(),
         pastingService.getFacingMaterial()
       ]);
       setReceipts(recData || []);
       setSuppliers(supData || []);
+      setParties(partyData || []);
       setDuplexBatches((batches || []).filter(batch => batch.materialType === 'duplex'));
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Unable to load stock inward data.');
@@ -80,9 +97,45 @@ export default function StockInwardPage() {
   const closeModal = (force = false) => {
     if (submitting && !force) return;
     setShowModal(false);
+    setEditingDuplexBatch(null);
+    setEditingReceipt(null);
+    setDuplexCorrectionReason('');
     setError('');
   };
 
+  const openEditDuplex = batch => {
+    const date = batch.inwardDate ? new Date(batch.inwardDate) : new Date();
+    setMode('duplex');
+    setEditingDuplexBatch(batch);
+    setDuplexCorrectionReason('');
+    setDuplex({
+      inwardDate: new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,10),
+      supplierId: batch.sourcePartyId?._id || batch.sourcePartyId || '',
+      stockLocationType: batch.stockLocationType || (batch.stockLocationPartyId ? 'party' : 'godown'),
+      stockLocationPartyId: batch.stockLocationPartyId?._id || batch.stockLocationPartyId || '',
+      lengthInches: String(batch.lengthInches || ''), widthInches: String(batch.widthInches || ''),
+      sheetCount: String(batch.sheetCount || ''), totalWeightKg: String(kg(batch.receivedWeightKg)),
+      ratePerKg: String(kg(batch.ratePerKg)), notes: batch.notes || ''
+    });
+    setShowModal(true); setError('');
+  };
+
+  const filteredReceipts = useMemo(() => {
+    const term = receiptSearch.trim().toLowerCase();
+    if (!term) return receipts;
+    return receipts.filter(receipt => [receipt.receiptNumber, receipt.supplierId?.name, receipt.invoiceReference, receipt.status].some(value => String(value || '').toLowerCase().includes(term)));
+  }, [receipts, receiptSearch]);
+  const openEditReceipt = receipt => {
+    const date = receipt.receiptDate ? new Date(receipt.receiptDate) : new Date();
+    setEditingReceipt(receipt); setMode('reel'); setSupplierId(receipt.supplierId?._id || receipt.supplierId || '');
+    setInvoiceReference(receipt.invoiceReference || '');
+    setReceiptDate(new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,10));
+    setNotes(receipt.notes || '');
+    setReelLocationType(receipt.stockLocationType || 'godown');
+    setReelLocationPartyId(receipt.stockLocationPartyId?._id || receipt.stockLocationPartyId || '');
+    setLines((receipt.lines || []).map(line => ({ reelWidthInches:String(line.reelWidthInches), bf:String(line.bf), gsm:String(line.gsm), quality:line.quality || 'Natural', reelCount:String(line.reelCount), totalWeightKg:String(kg(line.totalWeightKg)), ratePerKg:String(kg(line.ratePerKg)), freightCharges:String(kg(line.freightCharges)), otherCharges:String(kg(line.otherCharges)), supplierBatchRef:line.supplierBatchRef || '', reelWeightsKg:Array.isArray(line.reelWeightsKg) ? line.reelWeightsKg.join(', ') : '' })));
+    setShowModal(true); setError('');
+  };
   const submitReel = async event => {
     event.preventDefault();
     if (submitting) return;
@@ -91,6 +144,7 @@ export default function StockInwardPage() {
     setSuccess('');
     try {
       if (!supplierId) throw new Error('Select a supplier before saving the reel receipt.');
+      if (reelLocationType === 'party' && !reelLocationPartyId) throw new Error('Select the party where the reels are physically stored.');
       if (!invoiceReference.trim()) throw new Error('Enter the supplier invoice reference.');
       if (!receiptDate || !lines.length) throw new Error('Select a receipt date and add at least one reel specification.');
       for (const [index, line] of lines.entries()) {
@@ -118,8 +172,10 @@ export default function StockInwardPage() {
           }
         }
       }
-      await inwardService.createDraft({
+      const receiptPayload = {
         supplierId,
+        stockLocationType: reelLocationType,
+        stockLocationPartyId: reelLocationType === 'party' ? reelLocationPartyId : undefined,
         invoiceReference,
         receiptDate,
         notes,
@@ -135,8 +191,11 @@ export default function StockInwardPage() {
           otherCharges: Number(line.otherCharges || 0),
           reelWeightsKg: line.reelWeightsKg.trim() ? line.reelWeightsKg.split(',').map(value => Number(value.trim())) : []
         }))
-      });
-      setSuccess('Reel inward saved as a draft. Post the receipt to add the reels to live stock.');
+      };
+      if (editingReceipt) await inwardService.updateDraft(editingReceipt._id, receiptPayload);
+      else await inwardService.createDraft(receiptPayload);
+      setSuccess(editingReceipt ? 'Draft receipt updated.' : 'Reel inward saved as a draft. Post the receipt to add the reels to live stock.');
+      setEditingReceipt(null);
       setInvoiceReference('');
       setNotes('');
       setLines([blankReelLine()]);
@@ -163,19 +222,27 @@ export default function StockInwardPage() {
         sheetCount: Number(duplex.sheetCount),
         totalWeightKg: Number(duplex.totalWeightKg),
         ratePerKg: Number(duplex.ratePerKg),
-        supplierName: duplex.supplierName.trim(),
+        supplierId: duplex.supplierId,
+        stockLocationType: duplex.stockLocationType,
+        stockLocationPartyId: duplex.stockLocationType === 'party' ? duplex.stockLocationPartyId : undefined,
         inwardDate: duplex.inwardDate,
         notes: duplex.notes.trim()
       };
+      if (editingDuplexBatch && duplexCorrectionReason.trim().length < 4) throw new Error('Enter a correction reason (at least 4 characters).');
+      if (!duplex.supplierId) throw new Error('Select the supplier / source party for Duplex inward.');
+      if (duplex.stockLocationType === 'party' && !duplex.stockLocationPartyId) throw new Error('Select where the Duplex sheets are physically stored.');
       if (!duplex.lengthInches || !duplex.widthInches || !duplex.sheetCount || !duplex.totalWeightKg || duplex.ratePerKg === '' || !payload.inwardDate) {
         throw new Error('Complete the Duplex date, size, quantity, weight and rate.');
       }
       if (![payload.lengthInches, payload.widthInches, payload.totalWeightKg].every(value => Number.isFinite(value) && value > 0) || !Number.isInteger(payload.sheetCount) || payload.sheetCount < 1 || !Number.isFinite(payload.ratePerKg) || payload.ratePerKg < 0) {
         throw new Error('Duplex dimensions and weight must be positive, sheet quantity must be a whole number, and rate cannot be negative.');
       }
-      const batch = await pastingService.receiveFacingMaterial(payload);
-      setSuccess('Duplex received into stock as batch ' + batch.batchNumber + '.');
+      const batch = editingDuplexBatch
+        ? await pastingService.updateFacingMaterial(editingDuplexBatch._id, { ...payload, reason: duplexCorrectionReason.trim() })
+        : await pastingService.receiveFacingMaterial(payload);
+      setSuccess(editingDuplexBatch ? 'Duplex batch ' + batch.batchNumber + ' updated.' : 'Duplex received into stock as batch ' + batch.batchNumber + '.');
       setDuplex(blankDuplex());
+      setEditingDuplexBatch(null); setDuplexCorrectionReason('');
       closeModal(true);
       await load({ from, to, supplierId: supplierFilter });
     } catch (err) {
@@ -183,6 +250,27 @@ export default function StockInwardPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const reverseDuplex = async () => {
+    if (!reversingDuplexBatch) return;
+    if (duplexReverseReason.trim().length < 4) { setDuplexActionError('Enter a reversal reason between 4 and 500 characters.'); return; }
+    setDuplexActionBusy(true); setDuplexActionError('');
+    try {
+      await pastingService.reverseFacingMaterial(reversingDuplexBatch._id, duplexReverseReason.trim());
+      setSuccess('Duplex batch ' + reversingDuplexBatch.batchNumber + ' reversed. Stock history was preserved.');
+      setReversingDuplexBatch(null); setDuplexReverseReason('');
+      await load({ from, to, supplierId: supplierFilter });
+    } catch (err) {
+      setDuplexActionError(err.response?.data?.message || 'Unable to reverse this Duplex batch.');
+    } finally { setDuplexActionBusy(false); }
+  };
+
+  const cancelReceipt = async receipt => {
+    const reason = window.prompt('Enter the reason for cancelling ' + receipt.receiptNumber + ':');
+    if (!reason || reason.trim().length < 4) return;
+    try { await inwardService.cancelReceipt(receipt._id, reason.trim()); setSuccess('Receipt cancelled. Stock and audit history were preserved.'); await load({ from, to, supplierId: supplierFilter }); }
+    catch (err) { setError(err.response?.data?.message || 'Unable to cancel this receipt.'); }
   };
 
   const postReceipt = async id => {
@@ -249,17 +337,17 @@ export default function StockInwardPage() {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Batch</th><th className="px-5 py-3">Received</th><th className="px-5 py-3">Size (in)</th><th className="px-5 py-3 text-right">Sheets left</th><th className="px-5 py-3 text-right">Kg left</th><th className="px-5 py-3 text-right">Rate / kg</th><th className="px-5 py-3">Supplier</th><th className="px-5 py-3">Status</th></tr></thead>
+            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Batch</th><th className="px-5 py-3">Received</th><th className="px-5 py-3">Size (in)</th><th className="px-5 py-3 text-right">Sheets left</th><th className="px-5 py-3 text-right">Kg left</th><th className="px-5 py-3 text-right">Rate / kg</th><th className="px-5 py-3">Source party</th><th className="px-5 py-3">Physical location</th><th className="px-5 py-3">Status</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredDuplexBatches.map(batch => <tr key={batch._id} className="hover:bg-slate-50"><td className="px-5 py-3 font-semibold text-slate-800">{batch.batchNumber}</td><td className="px-5 py-3">{new Date(batch.inwardDate).toLocaleDateString('en-IN')}</td><td className="px-5 py-3">{batch.lengthInches} × {batch.widthInches}</td><td className="px-5 py-3 text-right tabular-nums">{Number(batch.remainingSheets).toLocaleString('en-IN')}</td><td className="px-5 py-3 text-right tabular-nums">{kg(batch.remainingWeightKg).toFixed(2)}</td><td className="px-5 py-3 text-right tabular-nums">₹{kg(batch.ratePerKg).toFixed(2)}</td><td className="px-5 py-3">{batch.supplierName || '—'}</td><td className="px-5 py-3"><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">{batch.status}</span></td></tr>)}
-              {!filteredDuplexBatches.length && <tr><td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-500">{duplexBatches.length ? 'No Duplex batches match this search.' : 'No Duplex stock received yet. Use New inward → Duplex to add a batch.'}</td></tr>}
+              {filteredDuplexBatches.map(batch => <tr key={batch._id} className="hover:bg-slate-50"><td className="px-5 py-3 font-semibold text-slate-800">{batch.batchNumber}</td><td className="px-5 py-3">{new Date(batch.inwardDate).toLocaleDateString('en-IN')}</td><td className="px-5 py-3">{batch.lengthInches} × {batch.widthInches}</td><td className="px-5 py-3 text-right tabular-nums">{Number(batch.remainingSheets).toLocaleString('en-IN')}</td><td className="px-5 py-3 text-right tabular-nums">{kg(batch.remainingWeightKg).toFixed(2)}</td><td className="px-5 py-3 text-right tabular-nums">₹{kg(batch.ratePerKg).toFixed(2)}</td><td className="px-5 py-3">{batch.sourcePartyId?.name || batch.supplierName || '—'}</td><td className="px-5 py-3"><span className="text-xs font-medium text-slate-600">{batch.stockLocationPartyId?.name || batch.stockLocationLabel || 'SK Godown'}</span></td><td className="px-5 py-3"><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">{batch.status}</span></td><td className="px-5 py-3 text-right"><div className="inline-flex gap-2"><button type="button" onClick={() => openEditDuplex(batch)} disabled={batch.status === 'voided'} className="rounded-md border border-blue-200 px-2.5 py-1.5 text-xs font-semibold text-blue-700 disabled:opacity-40">Edit</button><button type="button" onClick={() => { setReversingDuplexBatch(batch); setDuplexReverseReason(''); setDuplexActionError(''); }} disabled={batch.status === 'voided'} className="rounded-md border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700 disabled:opacity-40">Reverse</button></div></td></tr>)}
+              {!filteredDuplexBatches.length && <tr><td colSpan={10} className="px-5 py-10 text-center text-sm text-slate-500">{duplexBatches.length ? 'No Duplex batches match this search.' : 'No Duplex stock received yet. Use New inward → Duplex to add a batch.'}</td></tr>}
             </tbody>
           </table>
         </div>
       </section>
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 p-5"><h2 className="font-semibold text-slate-900">Reel receipt history</h2><p className="mt-1 text-xs text-slate-500">Reel receipts remain draft until posted to create individual reel records.</p></div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5"><div><h2 className="font-semibold text-slate-900">Reel receipt history</h2><p className="mt-1 text-xs text-slate-500">Search receipts; edit drafts or cancel unused posted receipts.</p></div><input type="search" value={receiptSearch} onChange={event=>setReceiptSearch(event.target.value)} placeholder="Search receipt, supplier, invoice…" className="w-full rounded-lg border px-3 py-2 text-sm sm:max-w-xs"/></div>
         <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
           <div className="min-w-52"><label className={label}>Supplier filter</label><select value={supplierFilter} onChange={event => setSupplierFilter(event.target.value)} className={field}><option value="">All suppliers</option>{suppliers.map(supplier => <option key={supplier._id} value={supplier._id}>{supplier.name}</option>)}</select></div>
           <div className="min-w-[280px] flex-1"><DateRangeFilter from={from} to={to} onFromChange={setFrom} onToChange={setTo} onApply={() => load({ from, to, supplierId: supplierFilter })} onReset={() => { setFrom(''); setTo(''); setSupplierFilter(''); load({}); }} loading={loading} label="Receipt date range"/></div>
@@ -268,7 +356,7 @@ export default function StockInwardPage() {
           <table className="w-full min-w-[850px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Receipt #</th><th className="px-5 py-3">Date</th><th className="px-5 py-3">Supplier</th><th className="px-5 py-3">Invoice ref</th><th className="px-5 py-3 text-right">Lines</th><th className="px-5 py-3">Status</th><th className="px-5 py-3 text-right">Action</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {receipts.map(receipt => <tr key={receipt._id} className="hover:bg-slate-50"><td className="px-5 py-4 font-semibold text-slate-900">{receipt.receiptNumber}</td><td className="px-5 py-4">{new Date(receipt.receiptDate).toLocaleDateString('en-IN')}</td><td className="px-5 py-4">{receipt.supplierId?.name || '—'}</td><td className="px-5 py-4">{receipt.invoiceReference}</td><td className="px-5 py-4 text-right tabular-nums">{receipt.lines?.length || 0}</td><td className="px-5 py-4"><span className={receipt.status === 'posted' ? 'rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700' : 'rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700'}>{receipt.status}</span></td><td className="px-5 py-4 text-right">{receipt.status === 'draft' ? <button type="button" onClick={() => postReceipt(receipt._id)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">Post receipt</button> : <span className="text-xs text-slate-400">Posted</span>}</td></tr>)}
+              {filteredReceipts.map(receipt => <tr key={receipt._id} className="hover:bg-slate-50"><td className="px-5 py-4 font-semibold text-slate-900">{receipt.receiptNumber}</td><td className="px-5 py-4">{new Date(receipt.receiptDate).toLocaleDateString('en-IN')}</td><td className="px-5 py-4">{receipt.supplierId?.name || '—'}</td><td className="px-5 py-4">{receipt.invoiceReference}</td><td className="px-5 py-4 text-right tabular-nums">{receipt.lines?.length || 0}</td><td className="px-5 py-4"><span className={receipt.status === 'posted' ? 'rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700' : 'rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700'}>{receipt.status}</span></td><td className="px-5 py-4 text-right"><div className="inline-flex gap-2">{receipt.status === 'draft' && <><button type="button" onClick={() => openEditReceipt(receipt)} className="rounded-lg border border-blue-200 px-2.5 py-1.5 text-xs font-semibold text-blue-700">Edit</button><button type="button" onClick={() => postReceipt(receipt._id)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">Post</button></>}{receipt.status !== 'cancelled' && <button type="button" onClick={() => cancelReceipt(receipt)} className="rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700">Cancel</button>}{receipt.status === 'cancelled' && <span className="text-xs text-slate-400">Cancelled</span>}</div></td></tr>)}
               {!receipts.length && !loading && <tr><td colSpan={7} className="px-5 py-10 text-center text-slate-500">No reel receipts match these filters.</td></tr>}
             </tbody>
           </table>
@@ -276,7 +364,7 @@ export default function StockInwardPage() {
       </section>
 
       {showModal && <PortalDialog labelledBy="stock-inward-title" panelClassName="max-w-5xl" onClose={closeModal} preventClose={submitting}>
-          <div className="flex shrink-0 items-start justify-between border-b border-slate-100 bg-white p-5"><div><h2 id="stock-inward-title" className="text-lg font-bold text-slate-900">New stock inward</h2><p className="mt-1 text-sm text-slate-500">Choose the material category, then enter its purchase details.</p></div><button type="button" onClick={closeModal} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close"><X size={19}/></button></div>
+          <div className="flex shrink-0 items-start justify-between border-b border-slate-100 bg-white p-5"><div><h2 id="stock-inward-title" className="text-lg font-bold text-slate-900">{editingDuplexBatch ? 'Edit Duplex inward' : 'New stock inward'}</h2><p className="mt-1 text-sm text-slate-500">Choose the material category, then enter its purchase details.</p></div><button type="button" onClick={closeModal} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close"><X size={19}/></button></div>
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5 erp-scrollbar">
             <div><p className={label}>Material type</p><div className="flex items-center gap-3">
               <span className={mode === 'reel' ? 'text-sm font-bold text-blue-700' : 'text-sm font-medium text-slate-400'}>Reel</span>
@@ -291,6 +379,8 @@ export default function StockInwardPage() {
                 <div><label className={label}>Supplier *</label><select required value={supplierId} onChange={event => setSupplierId(event.target.value)} className={field}><option value="">Select supplier</option>{suppliers.map(supplier => <option key={supplier._id} value={supplier._id}>{supplier.name}</option>)}</select>{!suppliers.length && <p className="mt-1 text-xs text-amber-700">Add a supplier in Party Master before receiving reel stock.</p>}</div>
                 <div><label className={label}>Invoice reference *</label><input required value={invoiceReference} onChange={event => setInvoiceReference(event.target.value)} placeholder="Supplier invoice number" className={field}/></div>
                 <div><label className={label}>Receipt date *</label><input required type="date" value={receiptDate} onChange={event => setReceiptDate(event.target.value)} className={field}/></div>
+                <div><label className={label}>Physical stock location *</label><select value={reelLocationType} onChange={event => { setReelLocationType(event.target.value); setReelLocationPartyId(''); }} className={field}><option value="godown">SK Godown</option><option value="party">At an external party</option></select></div>
+                {reelLocationType === 'party' && <div><label className={label}>Stored at *</label><select required value={reelLocationPartyId} onChange={event => setReelLocationPartyId(event.target.value)} className={field}><option value="">Select location party</option>{parties.map(party => <option key={party._id} value={party._id}>{party.name}</option>)}</select></div>}
               </div>
               <div className="space-y-3 border-t border-slate-100 pt-4">
                 <div className="flex items-center justify-between"><div><h3 className="font-semibold text-slate-900">Reel specifications</h3><p className="mt-1 text-xs text-slate-500">Each row represents reels with the same width, BF, GSM, quality and rate.</p></div><button type="button" onClick={() => setLines(current => [...current, blankReelLine()])} className="rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50">+ Add specification</button></div>
@@ -317,7 +407,9 @@ export default function StockInwardPage() {
               <div className="rounded-xl border border-violet-100 bg-violet-50/60 p-4"><h3 className="font-semibold text-violet-950">Duplex paper inward</h3><p className="mt-1 text-xs text-violet-800">Enter pre-cut sheet dimensions and quantities. This batch will be available in Sheet Pasting for issue against production.</p></div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <div><label className={label}>Inward date *</label><input required type="date" value={duplex.inwardDate} onChange={event => setDuplex({ ...duplex, inwardDate: event.target.value })} className={field}/></div>
-                <div><label className={label}>Supplier name</label><input value={duplex.supplierName} onChange={event => setDuplex({ ...duplex, supplierName: event.target.value })} placeholder="Supplier / mill" className={field}/></div>
+                <div><label className={label}>Supplier / source party *</label><select required value={duplex.supplierId} onChange={event => setDuplex({ ...duplex, supplierId: event.target.value })} className={field}><option value="">Select supplier</option>{suppliers.map(party => <option key={party._id} value={party._id}>{party.name}</option>)}</select></div>
+                <div><label className={label}>Physical stock location *</label><select value={duplex.stockLocationType} onChange={event => setDuplex({ ...duplex, stockLocationType: event.target.value, stockLocationPartyId: '' })} className={field}><option value="godown">SK Godown</option><option value="party">At an external party</option></select></div>
+                {duplex.stockLocationType === 'party' && <div><label className={label}>Stored at *</label><select required value={duplex.stockLocationPartyId} onChange={event => setDuplex({ ...duplex, stockLocationPartyId: event.target.value })} className={field}><option value="">Select location party</option>{parties.map(party => <option key={party._id} value={party._id}>{party.name}</option>)}</select></div>}
                 <div><label className={label}>Length (inches) *</label><input required type="number" min="0.1" step="any" value={duplex.lengthInches} onChange={event => setDuplex({ ...duplex, lengthInches: event.target.value })} placeholder="e.g. 40" className={field}/></div>
                 <div><label className={label}>Width (inches) *</label><input required type="number" min="0.1" step="any" value={duplex.widthInches} onChange={event => setDuplex({ ...duplex, widthInches: event.target.value })} placeholder="e.g. 30" className={field}/></div>
                 <div><label className={label}>Number of sheets *</label><input required type="number" min="1" step="1" value={duplex.sheetCount} onChange={event => setDuplex({ ...duplex, sheetCount: event.target.value })} placeholder="1000" className={field}/></div>
@@ -326,9 +418,18 @@ export default function StockInwardPage() {
                 <div><label className={label}>Total purchase value</label><div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-bold tabular-nums text-slate-900">₹{(Number(duplex.totalWeightKg || 0) * Number(duplex.ratePerKg || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></div>
               </div>
               <div><label className={label}>Notes</label><textarea rows="2" value={duplex.notes} onChange={event => setDuplex({ ...duplex, notes: event.target.value })} className={field} placeholder="Optional purchase / batch details"/></div>
-              <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={closeModal} className={button + ' border border-slate-200 text-slate-700 hover:bg-slate-50'}>Cancel</button><button disabled={submitting} className={button + ' inline-flex items-center gap-2 bg-violet-700 text-white hover:bg-violet-800'}>{submitting && <Loader2 size={16} className="animate-spin"/>}Receive Duplex stock</button></div>
+              {editingDuplexBatch && <div><label className={label}>Correction reason *</label><textarea required minLength={4} maxLength={500} rows="2" value={duplexCorrectionReason} onChange={event => setDuplexCorrectionReason(event.target.value)} className={field} placeholder="Explain why this inward record is being corrected."/></div>}
+              <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={closeModal} className={button + ' border border-slate-200 text-slate-700 hover:bg-slate-50'}>Cancel</button><button disabled={submitting} className={button + ' inline-flex items-center gap-2 bg-violet-700 text-white hover:bg-violet-800'}>{submitting && <Loader2 size={16} className="animate-spin"/>}{editingDuplexBatch ? 'Save Duplex correction' : 'Receive Duplex stock'}</button></div>
             </form>}
           </div>
+      </PortalDialog>}
+      {reversingDuplexBatch && <PortalDialog labelledBy="reverse-duplex-title" panelClassName="max-w-lg" onClose={() => { if(!duplexActionBusy){setReversingDuplexBatch(null);setDuplexReverseReason('');setDuplexActionError('');} }} preventClose={duplexActionBusy}>
+        <div className="border-b p-5"><h2 id="reverse-duplex-title" className="font-semibold text-slate-900">Reverse Duplex inward</h2><p className="mt-1 text-xs text-slate-500">{reversingDuplexBatch.batchNumber} · {reversingDuplexBatch.remainingSheets} sheets remaining</p></div>
+        <div className="space-y-4 p-5"><p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">This preserves the original batch and records a negative stock movement. Reversal is blocked if any quantity has already been used.</p>
+          <label className="block text-sm">Reason *<textarea minLength={4} maxLength={500} rows="3" value={duplexReverseReason} onChange={event=>setDuplexReverseReason(event.target.value)} className={field} placeholder="Why should this inward entry be reversed?"/></label>
+          {duplexActionError&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{duplexActionError}</p>}
+          <div className="flex justify-end gap-2 border-t pt-4"><button type="button" disabled={duplexActionBusy} onClick={()=>setReversingDuplexBatch(null)} className={button+' border border-slate-200 text-slate-700'}>Cancel</button><button type="button" disabled={duplexActionBusy} onClick={reverseDuplex} className={button+' bg-rose-700 text-white'}>{duplexActionBusy?'Reversing…':'Reverse stock entry'}</button></div>
+        </div>
       </PortalDialog>}
     </div>
   );

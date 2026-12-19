@@ -97,8 +97,14 @@ exports.getParties = async (req, res) => {
       ? { type: { $in: ['Customer', 'Both'] } }
       : requestedType === 'supplier'
         ? { type: { $in: ['Supplier', 'Both'] } }
-        : {};
-    const parties = await Party.find({ isActive: { $ne: false }, ...typeFilter, ...companyFilter(req) }).sort({ name: 1 }).lean();
+        : requestedType === 'job_worker'
+          ? { $or: [{ isJobWorker: true }, { type: 'Job Worker' }] }
+          : {};
+    const scope = companyFilter(req);
+    const partyFilter = requestedType === 'job_worker'
+      ? { isActive: { $ne: false }, $and: [scope, { $or: [{ isJobWorker: true }, { type: 'Job Worker' }] }] }
+      : { isActive: { $ne: false }, ...typeFilter, ...scope };
+    const parties = await Party.find(partyFilter).sort({ name: 1 }).lean();
     return res.json(parties.map(serializeParty));
   } catch (error) {
     console.error('[PARTIES] List failed:', error.message);
@@ -107,12 +113,12 @@ exports.getParties = async (req, res) => {
 };
 
 exports.createParty = async (req, res) => {
-  const { name, type, phone = '', email = '', gstin = '', legalName = '', tradeName = '', registeredAddress = '', pincode = '', city = '', stateName = '', registrationStatus = '', stateCode = '', openingBalance = 0 } = req.body || {};
+  const { name, type, isJobWorker = false, phone = '', email = '', gstin = '', legalName = '', tradeName = '', registeredAddress = '', pincode = '', city = '', stateName = '', registrationStatus = '', stateCode = '', openingBalance = 0 } = req.body || {};
   const bankDetails = prepareBankDetails(req.body || {});
   if (bankDetails.error) return res.status(bankDetails.statusCode || 400).json({ message: bankDetails.error });
   const balance = Number(openingBalance);
   if (typeof name !== 'string' || name.trim().length < 2 ||
-      !['Customer', 'Supplier', 'Both'].includes(type) ||
+      (!['Customer', 'Supplier', 'Both', 'Job Worker'].includes(type)) || typeof isJobWorker !== 'boolean' ||
       (stateCode && !normalizeStateCode(stateCode)) ||
       (gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(String(gstin).toUpperCase())) ||
       (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) ||
@@ -128,6 +134,7 @@ exports.createParty = async (req, res) => {
       companyKey: req.companyKey || 'sk-packaging',
       name: name.trim(),
       type,
+      isJobWorker: isJobWorker || type === 'Job Worker',
       phone: typeof phone === 'string' ? phone.trim() : '',
       email: typeof email === 'string' ? email.trim().toLowerCase() : '',
       gstin: gstin ? String(gstin).trim().toUpperCase() : undefined,
@@ -160,7 +167,7 @@ exports.createParty = async (req, res) => {
 };
 
 exports.updateParty = async (req, res) => {
-  const { name, phone, email, gstin, legalName, tradeName, registeredAddress, pincode, city, stateName, registrationStatus, type, stateCode } = req.body || {};
+  const { name, phone, email, gstin, legalName, tradeName, registeredAddress, pincode, city, stateName, registrationStatus, type, isJobWorker, stateCode } = req.body || {};
   const bankDetails = prepareBankDetails(req.body || {});
   if (bankDetails.error) return res.status(bankDetails.statusCode || 400).json({ message: bankDetails.error });
   if (name !== undefined && (typeof name !== 'string' || name.trim().length < 2)) {
@@ -173,14 +180,15 @@ exports.updateParty = async (req, res) => {
   if (pincode !== undefined && pincode !== '' && (typeof pincode !== 'string' || !/^[0-9]{6}$/.test(pincode))) return res.status(400).json({ message: 'PIN code must contain 6 digits.' });
   for (const [field, value] of Object.entries({ legalName, tradeName, registeredAddress, pincode, stateName, registrationStatus })) if (value !== undefined && typeof value !== 'string') return res.status(400).json({ message: field + ' must be text.' });
   if (stateCode !== undefined && stateCode !== '' && !normalizeStateCode(stateCode)) return res.status(400).json({ message: 'Enter a valid two-digit GST state code.' });
-  if (type !== undefined && !['Customer', 'Supplier', 'Both'].includes(type)) {
+  if (isJobWorker !== undefined && typeof isJobWorker !== 'boolean') return res.status(400).json({ message: 'Job-worker flag must be true or false.' });
+  if (type !== undefined && !['Customer', 'Supplier', 'Both', 'Job Worker'].includes(type)) {
     return res.status(400).json({ message: 'Invalid party type.' });
   }
 
   try {
     const party = await Party.findOne({ _id: req.params.id, ...companyFilter(req) });
     if (!party) return res.status(404).json({ message: 'Party not found.' });
-    const before = { name: party.name, type: party.type, phone: party.phone, email: party.email, gstin: party.gstin, legalName: party.legalName, tradeName: party.tradeName, registeredAddress: party.registeredAddress, pincode: party.pincode, city: party.city, stateName: party.stateName, registrationStatus: party.registrationStatus, stateCode: party.stateCode, bankIfsc: party.bankIfsc, bankAccountNumberLast4: party.bankAccountNumberLast4, bankVerificationStatus: party.bankVerificationStatus };
+    const before = { name: party.name, type: party.type, isJobWorker: party.isJobWorker, phone: party.phone, email: party.email, gstin: party.gstin, legalName: party.legalName, tradeName: party.tradeName, registeredAddress: party.registeredAddress, pincode: party.pincode, city: party.city, stateName: party.stateName, registrationStatus: party.registrationStatus, stateCode: party.stateCode, bankIfsc: party.bankIfsc, bankAccountNumberLast4: party.bankAccountNumberLast4, bankVerificationStatus: party.bankVerificationStatus };
     if (name !== undefined) party.name = name.trim();
     if (phone !== undefined) party.phone = phone.trim();
     if (city !== undefined) party.city = city.trim();
@@ -201,8 +209,10 @@ exports.updateParty = async (req, res) => {
       return res.status(409).json({ message: 'Party type cannot be changed after financial transactions have been recorded.' });
     }
     if (type !== undefined) party.type = type;
+    if (isJobWorker !== undefined) party.isJobWorker = isJobWorker || type === 'Job Worker';
+    if (type === 'Job Worker') party.isJobWorker = true;
     await party.save();
-    await auditPartyChange(req, 'party.updated', party, 'Party details updated: ' + party.name, { before, after: { name: party.name, type: party.type, phone: party.phone, email: party.email, gstin: party.gstin, legalName: party.legalName, tradeName: party.tradeName, registeredAddress: party.registeredAddress, pincode: party.pincode, city: party.city, stateName: party.stateName, registrationStatus: party.registrationStatus, stateCode: party.stateCode } });
+    await auditPartyChange(req, 'party.updated', party, 'Party details updated: ' + party.name, { before, after: { name: party.name, type: party.type, isJobWorker: party.isJobWorker, phone: party.phone, email: party.email, gstin: party.gstin, legalName: party.legalName, tradeName: party.tradeName, registeredAddress: party.registeredAddress, pincode: party.pincode, city: party.city, stateName: party.stateName, registrationStatus: party.registrationStatus, stateCode: party.stateCode } });
     return res.json(serializeParty(party));
   } catch (error) {
     console.error('[PARTIES] Update failed:', error.message);

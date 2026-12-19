@@ -21,12 +21,18 @@ const inwardReceiptSchema = new mongoose.Schema({
   receiptNumber: { type: String, required: true, unique: true, trim: true },
   receiptDate: { type: Date, required: true, default: Date.now },
   supplierId: { type: mongoose.Schema.Types.ObjectId, ref: 'Party', required: true },
+  stockLocationType: { type: String, enum: ['godown', 'party'], default: 'godown' },
+  stockLocationPartyId: { type: mongoose.Schema.Types.ObjectId, ref: 'Party', default: null },
+  stockLocationLabel: { type: String, trim: true, default: 'SK Godown', maxlength: 160 },
   invoiceReference: { type: String, required: true, trim: true },
   status: { type: String, enum: ['draft', 'posted', 'cancelled'], default: 'draft' },
   notes: { type: String, trim: true },
   lines: [inwardReceiptLineSchema],
   postedAt: { type: Date },
   postedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  cancelledAt: { type: Date },
+  cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  cancellationReason: { type: String, trim: true, maxlength: 500 },
   idempotencyKey: { type: String, unique: true, sparse: true }
 }, { timestamps: true });
 
