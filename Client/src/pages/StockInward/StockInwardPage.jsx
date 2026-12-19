@@ -28,6 +28,12 @@ export default function StockInwardPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [supplierFilter, setSupplierFilter] = useState('');
+  const [receiptSearch, setReceiptSearch] = useState('');
+  const [editingReceipt, setEditingReceipt] = useState(null);
+  const [receiptCancelTarget, setReceiptCancelTarget] = useState(null);
+  const [receiptCancelReason, setReceiptCancelReason] = useState('');
+  const [receiptActionBusy, setReceiptActionBusy] = useState(false);
+  const [receiptActionError, setReceiptActionError] = useState('');
   const [supplierId, setSupplierId] = useState('');
   const [invoiceReference, setInvoiceReference] = useState('');
   const [receiptDate, setReceiptDate] = useState(toLocalDateInput());
@@ -92,6 +98,7 @@ export default function StockInwardPage() {
     if (submitting && !force) return;
     setShowModal(false);
     setEditingDuplexBatch(null);
+    setEditingReceipt(null);
     setDuplexCorrectionReason('');
     setError('');
   };
