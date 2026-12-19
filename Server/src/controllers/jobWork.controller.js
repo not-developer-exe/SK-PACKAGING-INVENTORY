@@ -95,7 +95,7 @@ exports.issueToJobWorker = async (req,res) => {
         expectedReturnDate:expectedReturnDate?new Date(expectedReturnDate+'T00:00:00+05:30'):undefined,
         notes:String(notes).slice(0,1000),recordedBy:req.user?._id
       }],{session});
-      await StockMovement.create([{companyKey:req.companyKey||'sk-packaging',movementDate:created.issueDate,movementType:'job_work_issue',referenceId:created._id,referenceModel:'JobWorkOrder',itemType:created.inputItemType==='cut_sheet'?'sheet':'facing_material',specificationSummary:created.materialType+' '+created.lengthInches+'x'+created.widthInches,quantityChange:-sheets,weightChangeKg:dec(-weight),notes:'Issued to '+jobWorkerName+' ('+orderNumber+')',performedBy:req.user?._id}],{session});
+      await StockMovement.create([{companyKey:req.companyKey||'sk-packaging',movementDate:created.issueDate,movementType:'job_work_issue',referenceId:created._id,referenceModel:'JobWorkOrder',itemType:created.inputItemType==='cut_sheet'?'sheet':'facing_material',specificationSummary:created.materialType+' '+created.lengthInches+'x'+created.widthInches,quantityChange:-sheets,weightChangeKg:dec(-weight),notes:'Issued to '+workerName+' ('+orderNumber+')',performedBy:req.user?._id}],{session});
       await writeAuditLog(req,{action:'job_work.issued',entityType:'JobWorkOrder',entityId:created._id,entityLabel:orderNumber,summary:'Issued '+sheets+' sheets to '+workerName,metadata:{issuedSheets:sheets,issuedWeightKg:weight,processType,inputBatchModel,inputMaterialCost}},session);
       order=created;
     });
