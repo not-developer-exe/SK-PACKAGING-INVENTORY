@@ -23,7 +23,7 @@ const inwardReceiptSchema = new mongoose.Schema({
   supplierId: { type: mongoose.Schema.Types.ObjectId, ref: 'Party', required: true },
   stockLocationType: { type: String, enum: ['godown', 'party'], default: 'godown' },
   stockLocationPartyId: { type: mongoose.Schema.Types.ObjectId, ref: 'Party', default: null },
-  stockLocationLabel: { type: String, trim: true, default: 'SK Godown', maxlength: 160 }
+  stockLocationLabel: { type: String, trim: true, default: 'SK Godown', maxlength: 160 },
   invoiceReference: { type: String, required: true, trim: true },
   status: { type: String, enum: ['draft', 'posted', 'cancelled'], default: 'draft' },
   notes: { type: String, trim: true },
