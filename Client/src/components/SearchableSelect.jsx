@@ -33,7 +33,7 @@ export default function SearchableSelect({
     : filteredOptions;
 
   return (
-    <div className="min-w-0 space-y-1.5">
+    <div className="w-full min-w-0 space-y-1.5">
       <div className="relative">
         <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
@@ -43,7 +43,7 @@ export default function SearchableSelect({
           disabled={disabled}
           placeholder={placeholder}
           aria-label={placeholder}
-          className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-9 text-xs text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50"
+          className="block min-w-0 w-full max-w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-9 text-xs text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50"
         />
         {query && (
           <button
@@ -61,7 +61,7 @@ export default function SearchableSelect({
         disabled={disabled}
         value={value}
         onChange={event => onChange?.(event.target.value)}
-        className={selectClassName}
+        className={`${selectClassName} block min-w-0 w-full max-w-full` }
       >
         <option value="">{selectPlaceholder}</option>
         {visibleOptions.map(option => (
@@ -70,7 +70,7 @@ export default function SearchableSelect({
           </option>
         ))}
       </select>
-      <p className="text-[11px] text-slate-400">
+      <p className="break-words text-[11px] leading-4 text-slate-400">
         {filteredOptions.length} {resultLabel}{query ? ' found' : ' available'}
         {query && filteredOptions.length === 0 ? ' — try a different code or specification' : ''}
       </p>

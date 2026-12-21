@@ -50,6 +50,36 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
+/* Shared layout safeguards: prevent nested controls and cards from forcing page overflow. */
+.erp-page-content :is(.grid, .flex, .inline-flex) > * {
+  min-width: 0;
+}
+.erp-page-content :is(input, select, textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.erp-page-content :is(button, a) {
+  max-width: 100%;
+}
+.erp-page-content .overflow-x-auto {
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* The corrugation workspace needs stable sizing for nested source and output forms. */
+.erp-production-page {
+  width: 100%;
+  min-width: 0;
+}
+.erp-production-page > *,
+.erp-production-page section,
+.erp-production-page form,
+.erp-production-page label {
+  min-width: 0;
+}
+
 /* Responsive ERP workspace refinements */
 .erp-app-main {
   padding-bottom: max(1.25rem, env(safe-area-inset-bottom));

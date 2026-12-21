@@ -137,7 +137,7 @@ export default function ProductionPage() {
   if (loading) return <div className="flex h-64 items-center justify-center"><Loader2 className="animate-spin text-blue-600" size={32} /></div>;
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="erp-production-page mx-auto w-full max-w-7xl min-w-0 space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">Corrugation — 2-Ply Production</h1>
         <p className="mt-1 text-sm text-slate-500">Worker 1: consume one plain-surface reel and one flute reel to produce 2-ply corrugated roll, then record the cut 2-ply sheet sizes. Sheet pasting is a separate operation.</p>
@@ -185,15 +185,15 @@ export default function ProductionPage() {
           {!rawMaterials.length && <p className="text-xs text-amber-700">No raw materials with confirmed units are available. Confirm pending units or add materials and record inward stock in Raw Material Stock first.</p>}
         </section>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
           {/* Input Materials (Reels) */}
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/30 p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <div>
+          <div className="min-w-0 rounded-2xl border border-amber-200 bg-amber-50/30 p-4 sm:p-5">
+            <div className="mb-4 flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
                 <h2 className="text-lg font-semibold text-amber-900">Input Materials</h2>
-                <p className="text-xs text-amber-800">Choose verified Tukde first; use fresh reels when the offcut is unsuitable or insufficient.</p>
+                <p className="mt-1 max-w-xl text-xs leading-5 text-amber-800">Choose verified Tukde first; use fresh reels when the offcut is unsuitable or insufficient.</p>
               </div>
-              <span className="text-xs font-semibold text-amber-800">Both paper roles required · up to 10 lots</span>
+              <span className="inline-flex max-w-full shrink-0 rounded-full bg-amber-100/80 px-2.5 py-1 text-[11px] font-semibold leading-4 text-amber-900">Both paper roles required · max 10 lots</span>
             </div>
             
             <div className="space-y-3">
@@ -217,8 +217,8 @@ export default function ProductionPage() {
                     <p className="text-xs font-bold uppercase tracking-wide text-amber-900">{input.reelRole === 'plain_surface' ? 'Plain-surface paper' : 'Flute paper'} · Source {idx + 1}</p>
                     <button type="button" onClick={() => setInputReels(current => current.filter((_, index) => index !== idx))} disabled={inputReels.filter(line => line.reelRole === input.reelRole).length <= 1} className="text-xs font-semibold text-rose-600 disabled:opacity-30">Remove</button>
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-[130px_minmax(0,1fr)_110px_125px]">
-                    <label className="text-xs text-amber-800">Stock type
+                  <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[minmax(135px,0.75fr)_minmax(0,1.25fr)]">
+                    <label className="min-w-0 text-xs leading-4 text-amber-800">Stock type
                       <select value={input.sourceType} onChange={e => {
                         const next = [...inputReels];
                         next[idx] = { ...next[idx], sourceType: e.target.value, reelId: '', requestedWidthInches: '' };
@@ -228,8 +228,8 @@ export default function ProductionPage() {
                         <option value="reel">Fresh reel</option>
                       </select>
                     </label>
-                    <div>
-                      <label className="mb-1 block text-xs text-amber-800">{input.sourceType === 'tukde' ? 'Verified Tukde' : 'Paper reel'}</label>
+                    <div className="min-w-0">
+                      <label className="mb-1 block text-xs leading-4 text-amber-800">{input.sourceType === 'tukde' ? 'Verified Tukde' : 'Paper reel'}</label>
                       <SearchableSelect required value={input.reelId} onChange={value => {
                         const next = [...inputReels];
                         const selected = sources.find(item => item._id === value);
@@ -238,14 +238,14 @@ export default function ProductionPage() {
                           next[idx].requestedWidthInches = String(input.sourceType === 'tukde' ? selected.widthInches : selected.reelWidthInches);
                         }
                         setInputReels(next);
-                      }} placeholder="Search code, width, BF, GSM or quality…" selectPlaceholder="Select paper stock…" selectClassName="w-full rounded-lg border border-amber-200 px-3 py-2 text-sm bg-white" options={sourceOptions} />
+                      }} placeholder="Search code, size, BF or GSM…" selectPlaceholder="Select paper stock…" selectClassName="min-w-0 w-full max-w-full rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm" options={sourceOptions} />
                     </div>
-                    <label className="text-xs text-amber-800">Required width (in)
+                    <label className="min-w-0 text-xs leading-4 text-amber-800">Required width (in)
                       <input type="number" min="0.1" step="0.1" required placeholder="Inches" value={input.requestedWidthInches} onChange={e => {
                         const next=[...inputReels]; next[idx].requestedWidthInches=e.target.value; setInputReels(next);
                       }} className="mt-1 w-full rounded-lg border border-amber-200 px-2 py-2 text-sm bg-white" />
                     </label>
-                    <label className="text-xs text-amber-800">Consumed kg
+                    <label className="min-w-0 text-xs leading-4 text-amber-800">Consumed kg
                       <input type="number" min="0.001" step="0.001" required placeholder="Kg used" value={input.weightConsumedKg} onChange={e => {
                         const next=[...inputReels]; next[idx].weightConsumedKg=e.target.value; setInputReels(next);
                       }} className="mt-1 w-full rounded-lg border border-amber-200 px-2 py-2 text-sm bg-white" />
@@ -276,8 +276,8 @@ export default function ProductionPage() {
           </div>
 
           {/* Output Sheets */}
-          <div className="rounded-2xl border border-blue-200 bg-blue-50/30 p-5">
-            <div className="mb-4 flex items-center justify-between">
+          <div className="min-w-0 rounded-2xl border border-blue-200 bg-blue-50/30 p-4 sm:p-5">
+            <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-semibold text-blue-900">Output Sheets</h2>
               <button type="button" onClick={() => setOutputSheets([...outputSheets, { ply: 2, lengthInches: '', widthInches: '', sheetCount: '', totalWeightKg: '' }])} className="flex items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900">
                 <Plus size={16} /> Add Cut Size
@@ -286,14 +286,14 @@ export default function ProductionPage() {
 
             <div className="space-y-4">
               {outputSheets.map((out, idx) => (
-                <div key={idx} className="relative grid grid-cols-1 gap-2 border-b border-blue-100 pb-3 last:border-0 sm:grid-cols-5">
-                  <div className="col-span-1">
+                <div key={idx} className="relative grid min-w-0 grid-cols-1 gap-3 border-b border-blue-100 pb-3 last:border-0 sm:grid-cols-2">
+                  <div className="min-w-0">
                     <label className="text-xs text-slate-500">Ply</label>
                     <select value={out.ply} onChange={e => { const newOut = [...outputSheets]; newOut[idx].ply = e.target.value; setOutputSheets(newOut); }} className="w-full rounded-lg border border-blue-200 px-2 py-1.5 text-sm bg-white outline-none focus:border-blue-400">
                       <option value="2">2 Ply intermediate</option>
                     </select>
                   </div>
-                  <div className="col-span-1">
+                  <div className="min-w-0">
                     <label className="text-xs text-slate-500">L x W (in)</label>
                     <div className="flex items-center gap-1">
                       <input type="number" required placeholder="L" value={out.lengthInches} onChange={e => { const newOut = [...outputSheets]; newOut[idx].lengthInches = e.target.value; setOutputSheets(newOut); }} className="w-full rounded-lg border border-blue-200 px-2 py-1.5 text-sm bg-white" />
@@ -301,12 +301,12 @@ export default function ProductionPage() {
                       <input type="number" required placeholder="W" value={out.widthInches} onChange={e => { const newOut = [...outputSheets]; newOut[idx].widthInches = e.target.value; setOutputSheets(newOut); }} className="w-full rounded-lg border border-blue-200 px-2 py-1.5 text-sm bg-white" />
                     </div>
                   </div>
-                  <div className="col-span-2 sm:col-span-1">
+                  <div className="min-w-0">
                     <label className="text-xs text-slate-500">Qty</label>
                     <input type="number" required placeholder="Sheets" value={out.sheetCount} onChange={e => { const newOut = [...outputSheets]; newOut[idx].sheetCount = e.target.value; setOutputSheets(newOut); }} className="w-full rounded-lg border border-blue-200 px-2 py-1.5 text-sm bg-white" />
                   </div>
-                  <div className="col-span-1 flex items-end gap-2 sm:col-span-2">
-                    <div className="flex-1">
+                  <div className="flex min-w-0 items-end gap-2">
+                    <div className="min-w-0 flex-1">
                       <label className="text-xs text-slate-500">Total Wt (kg)</label>
                       <input type="number" step="any" required placeholder="Weight" value={out.totalWeightKg} onChange={e => { const newOut = [...outputSheets]; newOut[idx].totalWeightKg = e.target.value; setOutputSheets(newOut); }} className="w-full rounded-lg border border-blue-200 px-2 py-1.5 text-sm bg-white" />
                     </div>
