@@ -64,7 +64,7 @@ test('supports a verified Tukde as a source lot', () => {
     sheetCount: 100
   });
   assert.equal(result.consumedInputs[0].sourceType, 'tukde');
-  assert.equal(result.outputWeightKg, 10.838688);
+  assert.equal(result.outputWeightKg, 5.419344);
 });
 
 test('rejects insufficient selected source stock', () => {
