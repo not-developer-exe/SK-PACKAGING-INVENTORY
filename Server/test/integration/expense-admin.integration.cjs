@@ -655,7 +655,7 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
     body: { runDate: '2026-10-15', operatorName: 'Pasting Integration',
       sourceSheetId: String(outputSheets[0]._id), facingBatchId: String(facingResponse.data.batch._id),
       sheetsConsumed: 50, facingSheetsConsumed: 50, outputSheetCount: 50,
-      outputWeightKg: 60, adhesiveWeightKg: 0.5, wasteWeightKg: 1.5 }
+      outputWeightKg: 25, adhesiveWeightKg: 0.5, wasteWeightKg: 1.5 }
   });
   assert.equal(pastingResponse.status, 201);
   const pastedSheet = await CorrugatedSheet.findById(pastingResponse.data.outputSheet._id);
@@ -734,7 +734,7 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
 
   const remainingSheet = await CorrugatedSheet.findById(pastedSheet._id);
   assert.equal(remainingSheet.sheetCount, 25);
-  assert.equal(Number(remainingSheet.totalWeightKg.toString()), 30);
+  assert.equal(Number(remainingSheet.totalWeightKg.toString()), 12.5);
   const wrongCustomer = await Party.create({ name: 'Dispatch Wrong Customer', type: 'Customer' });
   const wrongDispatch = await api('/api/dispatch', {
     method: 'POST',
