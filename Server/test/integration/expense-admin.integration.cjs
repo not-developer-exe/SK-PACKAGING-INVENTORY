@@ -1254,7 +1254,7 @@ test('reel-to-sheet cutting calculates paper weight from GSM and transfers small
 
   const lowBalanceReel = await ReelUnit.create({
     reelCode: 'CUT-GSM-REEL-002',
-    reelWidthInches: 24,
+    reelWidthInches: 48,
     bf: 18,
     gsm: 180,
     quality: 'Natural',
