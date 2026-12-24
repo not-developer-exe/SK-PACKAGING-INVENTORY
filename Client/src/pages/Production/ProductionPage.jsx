@@ -1,17 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import axiosClient from '../../api/axiosClient';
+import React, { useState, useEffect, useMemo } from 'react';
 import { inventoryService } from '../../services/inventoryService';
 import { productionService } from '../../services/productionService';
 import DateRangeFilter from '../../components/DateRangeFilter';
 import SearchableSelect from '../../components/SearchableSelect';
 import FactoryJobActions from '../../components/FactoryJobActions';
-import { Factory, Plus, Loader2, Save, Trash2 } from 'lucide-react';
+import { Factory, Plus, Loader2, Trash2, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { calculatePaperWeightPreview } from '../../utils/paperWeight';
 
 export default function ProductionPage() {
   const [availableReels, setAvailableReels] = useState([]);
   const [availableTukdes, setAvailableTukdes] = useState([]);
-  const [rawMaterials, setRawMaterials] = useState([]);
-  const [rawMaterialConsumptions, setRawMaterialConsumptions] = useState([]);
   const [productionRuns, setProductionRuns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -26,14 +24,18 @@ export default function ProductionPage() {
   const [operatorName, setOperatorName] = useState('');
   const [machineName, setMachineName] = useState('');
   const [fluteProfile, setFluteProfile] = useState('narrow');
+  const [showConsumedReelEntry, setShowConsumedReelEntry] = useState(false);
+  const [consumedReelId, setConsumedReelId] = useState('');
+  const [consumedReelReason, setConsumedReelReason] = useState('Physically empty reel confirmed by operator');
+  const [markingConsumed, setMarkingConsumed] = useState(false);
   
   const [inputReels, setInputReels] = useState([
-    { reelRole: 'plain_surface', sourceType: 'tukde', reelId: '', requestedWidthInches: '', weightConsumedKg: '' },
-    { reelRole: 'flute', sourceType: 'tukde', reelId: '', requestedWidthInches: '', weightConsumedKg: '' }
+    { reelRole: 'plain_surface', sourceType: 'reel', reelId: '' },
+    { reelRole: 'flute', sourceType: 'reel', reelId: '' }
   ]);
   
   const [outputSheets, setOutputSheets] = useState([
-    { ply: 2, lengthInches: '', widthInches: '', sheetCount: '', totalWeightKg: '' }
+    { ply: 2, lengthInches: '', widthInches: '', sheetCount: '' }
   ]);
 
   useEffect(() => {
@@ -43,11 +45,10 @@ export default function ProductionPage() {
   const fetchReels = async (dateParams = {}) => {
     try {
       setLoading(true);
-      const [reels, runs, materials, issueOptions] = await Promise.all([
+      const [reels, runs, issueOptions] = await Promise.all([
         inventoryService.getPhysicalReels(),
         productionService.getRuns(dateParams),
-        axiosClient.get('/raw-materials?activeOnly=true'),
-        axiosClient.get('/production/issue-options')
+        import('../../api/axiosClient').then(({ default: client }) => client.get('/production/issue-options'))
       ]);
       setAvailableReels(reels);
       setAvailableTukdes(issueOptions.data.tukdes || []);
@@ -55,7 +56,6 @@ export default function ProductionPage() {
         ? { ...line, sourceType: (issueOptions.data.tukdes || []).length ? 'tukde' : 'reel' }
         : line));
       setProductionRuns(runs);
-      setRawMaterials((materials.data.materials || []).filter(material => material.uom !== 'pending'));
     } catch (err) {
       console.error('Error fetching reels:', err);
     } finally {
@@ -63,9 +63,16 @@ export default function ProductionPage() {
     }
   };
 
-  // Calculations
-  const totalInputWeight = inputReels.reduce((sum, r) => sum + Number(r.weightConsumedKg || 0), 0);
-  const totalOutputWeight = outputSheets.reduce((sum, s) => sum + Number(s.totalWeightKg || 0), 0);
+  // Paper consumption is calculated from output area, the selected reels' GSM and flute take-up.
+  const paperCalculation = useMemo(() => calculatePaperWeightPreview({
+    inputReels, availableReels, availableTukdes, outputSheets, fluteProfile
+  }), [inputReels, availableReels, availableTukdes, outputSheets, fluteProfile]);
+  const totalInputWeight = paperCalculation.valid ? paperCalculation.totalInputWeightKg : 0;
+  const totalOutputWeight = paperCalculation.valid ? paperCalculation.totalOutputWeightKg : 0;
+  const usageForSource = sourceId => paperCalculation.valid
+    ? paperCalculation.usedSources.find(source => String(source.sourceId) === String(sourceId))?.weightConsumedKg || 0
+    : 0;
+  const selectedConsumedReel = availableReels.find(reel => String(reel._id) === String(consumedReelId));
   
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -73,17 +80,8 @@ export default function ProductionPage() {
     setError('');
     setSuccess('');
     if (!runDate || !operatorName.trim()) { setError('Select a production date and enter the operator name.'); return; }
-    if (inputReels.length < 2 || inputReels.some(line => !line.reelId || !Number.isFinite(Number(line.requestedWidthInches)) || Number(line.requestedWidthInches) <= 0 || !Number.isFinite(Number(line.weightConsumedKg)) || Number(line.weightConsumedKg) <= 0)) { setError('Select each source lot and enter a positive required width and consumed weight.'); return; }
-    if (!outputSheets.length || outputSheets.some(line => !Number.isFinite(Number(line.lengthInches)) || Number(line.lengthInches) <= 0 || !Number.isFinite(Number(line.widthInches)) || Number(line.widthInches) <= 0 || !Number.isInteger(Number(line.sheetCount)) || Number(line.sheetCount) < 1 || !Number.isFinite(Number(line.totalWeightKg)) || Number(line.totalWeightKg) <= 0)) { setError('Each output row needs positive dimensions, a whole sheet quantity and a positive total weight.'); return; }
-    const invalidConsumption = rawMaterialConsumptions.some(line => {
-      if (!line.materialId && !line.quantity) return false;
-      const quantity = Number(line.quantity);
-      return !line.materialId || !Number.isFinite(quantity) || quantity <= 0;
-    });
-    if (invalidConsumption) {
-      setError('For each added raw material, select an item and enter a quantity greater than zero, or remove the unused row.');
-      return;
-    }
+    if (inputReels.length < 2 || inputReels.some(line => !line.reelId)) { setError('Select at least one plain-surface reel and one flute reel.'); return; }
+    if (!paperCalculation.valid) { setError(paperCalculation.error || 'Complete reel-in, 2-ply sheet size and sheet-out details to calculate paper weight.'); return; }
 
     try {
       setSubmitting(true);
@@ -93,38 +91,34 @@ export default function ProductionPage() {
         operatorName,
         machineName,
         fluteProfile,
-        recoverableWasteKg: 0,
-        wasteBreakdown: [],
         inputReels: inputReels.map(r => ({
-          ...r,
+          sourceType: r.sourceType,
+          reelRole: r.reelRole,
           reelId: r.sourceType === 'reel' ? r.reelId : undefined,
-          tukdeId: r.sourceType === 'tukde' ? r.reelId : undefined,
-          requestedWidthInches: r.requestedWidthInches === '' ? undefined : Number(r.requestedWidthInches),
-          weightConsumedKg: Number(r.weightConsumedKg)
+          tukdeId: r.sourceType === 'tukde' ? r.reelId : undefined
         })),
-        rawMaterialConsumptions: rawMaterialConsumptions.filter(x => x.materialId && Number(x.quantity) > 0).map(x => ({ materialId: x.materialId, quantity: Number(x.quantity) })),
         outputSheets: outputSheets.map(s => ({
-          ...s,
-          ply: Number(s.ply),
+          ply: 2,
           lengthInches: Number(s.lengthInches),
           widthInches: Number(s.widthInches),
-          sheetCount: Number(s.sheetCount),
-          totalWeightKg: Number(s.totalWeightKg)
+          sheetCount: Number(s.sheetCount)
         }))
       });
 
-      setSuccess(`Success! ${res.runNumber} recorded. Sheet stock has been updated.`);
+      const transfers = (res.transferredReels || []).length
+        ? ' ' + res.transferredReels.map(item => item.reelCode + ' moved to Tukde as ' + item.tukdeCode + ' (' + Number(item.remainingWeightKg).toFixed(2) + ' kg).').join(' ')
+        : '';
+      setSuccess(`${res.runNumber} recorded. Calculated paper consumption: ${Number(res.totalPaperWeightKg || 0).toFixed(2)} kg.${transfers}`);
       
       // Reset form
       setOperatorName('');
       setMachineName('');
       setFluteProfile('narrow');
       setInputReels([
-        { reelRole: 'plain_surface', sourceType: availableTukdes.length ? 'tukde' : 'reel', reelId: '', requestedWidthInches: '', weightConsumedKg: '' },
-        { reelRole: 'flute', sourceType: availableTukdes.length ? 'tukde' : 'reel', reelId: '', requestedWidthInches: '', weightConsumedKg: '' }
+        { reelRole: 'plain_surface', sourceType: availableTukdes.length ? 'tukde' : 'reel', reelId: '' },
+        { reelRole: 'flute', sourceType: availableTukdes.length ? 'tukde' : 'reel', reelId: '' }
       ]);
-      setOutputSheets([{ ply: 2, lengthInches: '', widthInches: '', sheetCount: '', totalWeightKg: '' }]);
-      setRawMaterialConsumptions([]);
+      setOutputSheets([{ ply: 2, lengthInches: '', widthInches: '', sheetCount: '' }]);
       fetchReels(); // Refresh physical reels drop-down
 
     } catch (err) {
