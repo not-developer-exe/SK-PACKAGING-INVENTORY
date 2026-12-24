@@ -17,7 +17,8 @@ const consumedReelSchema = new mongoose.Schema({
   quality: { type: String, enum: ['Natural', 'GY'] },
   landedRatePerKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   materialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 },
-  weightConsumedKg: { type: mongoose.Schema.Types.Decimal128, required: true }
+  weightConsumedKg: { type: mongoose.Schema.Types.Decimal128, required: true },
+  consumptionBasis: { type: String, enum: ['manual_legacy', 'sheet_area_gsm'], default: 'manual_legacy' }
 });
 
 const productionRunSchema = new mongoose.Schema({
@@ -28,6 +29,9 @@ const productionRunSchema = new mongoose.Schema({
   machineName: { type: String, trim: true, maxlength: 100 },
   fluteProfile: { type: String, enum: ['narrow', 'broad'], default: 'narrow' },
   fluteTakeUpFactor: { type: Number, enum: [1.5, 1.6], default: 1.5 },
+  paperWeightCalculationMethod: { type: String, enum: ['manual_legacy', 'sheet_area_gsm'], default: 'manual_legacy' },
+  plainPaperWeightKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
+  flutePaperWeightKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   expectedFluteWeightKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   actualFluteWeightKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   fluteWeightVarianceKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
