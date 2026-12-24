@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import axiosClient from '../../api/axiosClient';
 import SearchableSelect from '../../components/SearchableSelect';
 import { pastingService } from '../../services/pastingService';
-import { conversionService } from '../../services/conversionService';
 import { printingService } from '../../services/printingService';
 import FactoryJobActions from '../../components/FactoryJobActions';
 import { Loader2, Layers, RefreshCw } from 'lucide-react';
@@ -27,7 +26,7 @@ export default function SheetPastingPage() {
   const refresh = async () => {
     setLoading(true);
     try {
-      const [allSheets, batches, printed, history, materials] = await Promise.all([conversionService.getAvailableSheets(), pastingService.getFacingMaterial(), printingService.getPrintedBatches(), pastingService.getPastingRuns(), axiosClient.get('/raw-materials?activeOnly=true')]);
+      const [allSheets, batches, printed, history, materials] = await Promise.all([pastingService.getAvailableTwoPlySheets(), pastingService.getFacingMaterial(), printingService.getPrintedBatches(), pastingService.getPastingRuns(), axiosClient.get('/raw-materials?activeOnly=true')]);
       setSheets(allSheets.filter(s => Number(s.ply) === 2 && Number(s.sheetCount) > 0));
       setFacing(batches.filter(b => ['available','partial'].includes(b.status) && Number(b.remainingSheets) > 0));
       setPrintedBatches(printed);
@@ -80,7 +79,7 @@ export default function SheetPastingPage() {
       <div><label className={label}>Production date *</label><input className={field} type="date" required value={form.runDate} onChange={e=>setForm({...form,runDate:e.target.value})}/></div>
       <div><label className={label}>Worker / operator *</label><input className={field} required value={form.operatorName} onChange={e=>setForm({...form,operatorName:e.target.value})}/></div>
       <div><label className={label}>Machine / line</label><input className={field} value={form.machineName} onChange={e=>setForm({...form,machineName:e.target.value})}/></div>
-      <div className="md:col-span-2"><label className={label}>2-ply cut sheet batch *</label><SearchableSelect
+      <div className="md:col-span-2"><label className={label}>2-ply cut sheet batch * <span className="ml-1 font-normal text-slate-400">({sheets.length} available)</span></label><SearchableSelect
   required
   value={form.sourceSheetId}
   onChange={value => setForm({ ...form, sourceSheetId: value })}
@@ -92,7 +91,7 @@ export default function SheetPastingPage() {
     label: (s.batchNumber || '2-ply batch') + ' · ' + s.lengthInches + ' × ' + s.widthInches + ' in · ' + s.sheetCount + ' sheets · ' + kg(s.totalWeightKg).toFixed(2) + ' kg',
     searchText: [s.batchNumber, s.lengthInches, s.widthInches, s.sheetCount, kg(s.totalWeightKg)].join(' ')
   }))}
-/></div>
+/>{!sheets.length && <p className="mt-1 text-xs text-amber-700">No available 2-ply stock was returned. Refresh after recording a Corrugation run and confirm its output batch is still available.</p>}</div>
       <div><label className={label}>2-ply sheets consumed *</label><input className={field} type="number" min="1" step="1" required value={form.sheetsConsumed} onChange={e=>setForm({...form,sheetsConsumed:e.target.value})}/></div>
       <div><label className={label}>Face-sheet source *</label><select required className={field} value={form.facingSourceType} onChange={e=>setForm({ ...form, facingSourceType:e.target.value, printedSheetBatchId:'', facingBatchId:'' })}><option value="printed">In-house printed sheets</option><option value="received">Received printed / duplex / khaki</option></select></div>
       {form.facingSourceType === 'printed' ? <div className="md:col-span-2"><label className={label}>Printed sheet batch *</label><SearchableSelect required value={form.printedSheetBatchId} onChange={value=>setForm({ ...form, printedSheetBatchId:value })} placeholder="Search printed batch or sheet size…" selectPlaceholder="Select printed sheets" selectClassName={field} options={printedBatches.map(b=>({ value:b._id, label:b.batchNumber+' · '+b.lengthInches+' × '+b.widthInches+' in · '+b.remainingSheets+' sheets · '+kg(b.remainingWeightKg).toFixed(2)+' kg', searchText:[b.batchNumber,b.sourceBatchNumber,b.lengthInches,b.widthInches,b.remainingSheets].join(' ') }))}/>{!printedBatches.length&&<p className="mt-1 text-xs text-amber-700">No printed sheets are available. Complete Printing first.</p>}</div>
