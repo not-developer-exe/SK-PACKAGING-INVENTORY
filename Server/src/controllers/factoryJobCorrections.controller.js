@@ -86,6 +86,9 @@ async function restoreTransferredReelSource(req, session, source, run, reason) {
   }).session(session);
 
   if (!transfer) {
+    if (reel.status === 'transferred_to_tukde') {
+      throw fail('Reel ' + reel.reelCode + ' is marked as transferred to Tukde, but its transfer record is missing. Reconcile this stock before reversing ' + run.runNumber + '.');
+    }
     await restorePaperSource(req, session, source, 'reel', n(source.weightConsumedKg), run.runNumber, reason);
     return;
   }
