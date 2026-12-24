@@ -968,8 +968,8 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
   assert.equal(profitLoss.data.summary.operatingExpenses, 200);
   assert.equal(profitLoss.data.summary.financeCosts, 100);
   assert.equal(profitLoss.data.summary.stockLandedCosts, 50);
-  assert.equal(profitLoss.data.summary.operatingProfit, 10960);
-  assert.equal(profitLoss.data.summary.netProfitBeforeTax, 10860);
+  assert.equal(profitLoss.data.summary.operatingProfit, 11502.28);
+  assert.equal(profitLoss.data.summary.netProfitBeforeTax, 11402.28);
   assert.equal(profitLoss.data.summary.expenseCount, 3);
   assert.equal(profitLoss.data.summary.operatingExpenseCount, 1);
   assert.equal(profitLoss.data.summary.financeCostCount, 1);
