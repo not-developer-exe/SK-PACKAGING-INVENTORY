@@ -14,6 +14,7 @@ const { buildDateRangeFilter, isValidDateOnly } = require('../utils/dateFilters'
 const { normalizeWasteBreakdown } = require('../utils/productionWaste');
 const { calculateWasteMaterialCost } = require('../utils/wasteCosting');
 const consumeRawMaterials = require('../utils/consumeRawMaterials');
+const { classifyReelRemainder } = require('../utils/reelRemainder');
 
 const companyFilter = (req) => req.companyKey === 'nsb-industrial-solutions'
   ? { companyKey: 'nsb-industrial-solutions' }
@@ -284,11 +285,12 @@ exports.recordProduction = async (req, res) => {
         error.statusCode = 409;
         throw error;
       }
-      const remainingAfterUse = Math.max(0, roundKg(currentWeight - consumedWeight));
-      const becomesTukde = remainingAfterUse > 0.000001 && remainingAfterUse <= TUKDE_TRANSFER_THRESHOLD_KG;
-      const fullyConsumed = remainingAfterUse <= 0.000001;
-      const nextStatus = fullyConsumed ? 'consumed' : becomesTukde ? 'transferred_to_tukde' : 'partial';
-      const nextReelWeight = becomesTukde || fullyConsumed ? 0 : remainingAfterUse;
+      const disposition = classifyReelRemainder(currentWeight - consumedWeight, TUKDE_TRANSFER_THRESHOLD_KG);
+      const remainingAfterUse = disposition.remainingWeightKg;
+      const becomesTukde = disposition.action === 'transfer_to_tukde';
+      const fullyConsumed = disposition.action === 'mark_consumed';
+      const nextStatus = disposition.status;
+      const nextReelWeight = disposition.action === 'keep_in_reel' ? remainingAfterUse : 0;
 
       const updatedReel = await ReelUnit.findOneAndUpdate(
         { _id: source._id, ...companyFilter(req), remainingWeightKg: source.remainingWeightKg, status: source.status },
