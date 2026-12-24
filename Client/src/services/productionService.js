@@ -8,5 +8,9 @@ export const productionService = {
   async recordRun(runData) {
     const { data } = await axiosClient.post('/production', runData);
     return data;
+  },
+  async markReelConsumed(reelId, reason) {
+    const { data } = await axiosClient.post('/production/reels/' + reelId + '/consume', { reason });
+    return data;
   }
 };

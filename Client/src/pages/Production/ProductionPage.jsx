@@ -1,17 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import axiosClient from '../../api/axiosClient';
 import { inventoryService } from '../../services/inventoryService';
 import { productionService } from '../../services/productionService';
 import DateRangeFilter from '../../components/DateRangeFilter';
 import SearchableSelect from '../../components/SearchableSelect';
 import FactoryJobActions from '../../components/FactoryJobActions';
-import { Factory, Plus, Loader2, Save, Trash2 } from 'lucide-react';
+import { Factory, Plus, Loader2, Trash2, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { calculatePaperWeightPreview } from '../../utils/paperWeight';
 
 export default function ProductionPage() {
   const [availableReels, setAvailableReels] = useState([]);
   const [availableTukdes, setAvailableTukdes] = useState([]);
-  const [rawMaterials, setRawMaterials] = useState([]);
-  const [rawMaterialConsumptions, setRawMaterialConsumptions] = useState([]);
   const [productionRuns, setProductionRuns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -26,14 +25,18 @@ export default function ProductionPage() {
   const [operatorName, setOperatorName] = useState('');
   const [machineName, setMachineName] = useState('');
   const [fluteProfile, setFluteProfile] = useState('narrow');
+  const [showConsumedReelEntry, setShowConsumedReelEntry] = useState(false);
+  const [consumedReelId, setConsumedReelId] = useState('');
+  const [consumedReelReason, setConsumedReelReason] = useState('Physically empty reel confirmed by operator');
+  const [markingConsumed, setMarkingConsumed] = useState(false);
   
   const [inputReels, setInputReels] = useState([
-    { reelRole: 'plain_surface', sourceType: 'tukde', reelId: '', requestedWidthInches: '', weightConsumedKg: '' },
-    { reelRole: 'flute', sourceType: 'tukde', reelId: '', requestedWidthInches: '', weightConsumedKg: '' }
+    { reelRole: 'plain_surface', sourceType: 'reel', reelId: '' },
+    { reelRole: 'flute', sourceType: 'reel', reelId: '' }
   ]);
   
   const [outputSheets, setOutputSheets] = useState([
-    { ply: 2, lengthInches: '', widthInches: '', sheetCount: '', totalWeightKg: '' }
+    { ply: 2, lengthInches: '', widthInches: '', sheetCount: '' }
   ]);
 
   useEffect(() => {
@@ -43,19 +46,15 @@ export default function ProductionPage() {
   const fetchReels = async (dateParams = {}) => {
     try {
       setLoading(true);
-      const [reels, runs, materials, issueOptions] = await Promise.all([
+      const [reels, runs, issueOptions] = await Promise.all([
         inventoryService.getPhysicalReels(),
         productionService.getRuns(dateParams),
-        axiosClient.get('/raw-materials?activeOnly=true'),
         axiosClient.get('/production/issue-options')
       ]);
       setAvailableReels(reels);
       setAvailableTukdes(issueOptions.data.tukdes || []);
-      setInputReels(current => current.map(line => !line.reelId
-        ? { ...line, sourceType: (issueOptions.data.tukdes || []).length ? 'tukde' : 'reel' }
-        : line));
+
       setProductionRuns(runs);
-      setRawMaterials((materials.data.materials || []).filter(material => material.uom !== 'pending'));
     } catch (err) {
       console.error('Error fetching reels:', err);
     } finally {
@@ -63,9 +62,19 @@ export default function ProductionPage() {
     }
   };
 
-  // Calculations
-  const totalInputWeight = inputReels.reduce((sum, r) => sum + Number(r.weightConsumedKg || 0), 0);
-  const totalOutputWeight = outputSheets.reduce((sum, s) => sum + Number(s.totalWeightKg || 0), 0);
+  // Paper consumption is calculated from output area, the selected reels' GSM and flute take-up.
+  const paperCalculation = useMemo(() => calculatePaperWeightPreview({
+    inputReels, availableReels, availableTukdes, outputSheets, fluteProfile
+  }), [inputReels, availableReels, availableTukdes, outputSheets, fluteProfile]);
+  const totalInputWeight = paperCalculation.valid ? paperCalculation.totalInputWeightKg : 0;
+  const totalOutputWeight = paperCalculation.valid ? paperCalculation.totalOutputWeightKg : 0;
+  const calculatedSource = sourceId => paperCalculation.valid
+    ? paperCalculation.usedSources.find(source => String(source.sourceId) === String(sourceId))
+    : null;
+  const usageForSource = sourceId => calculatedSource(sourceId)?.weightConsumedKg || 0;
+  const remainingAfterSource = (sourceId, currentWeight) =>
+    calculatedSource(sourceId)?.remainingWeightKg ?? currentWeight;
+  const selectedConsumedReel = availableReels.find(reel => String(reel._id) === String(consumedReelId));
   
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -73,17 +82,8 @@ export default function ProductionPage() {
     setError('');
     setSuccess('');
     if (!runDate || !operatorName.trim()) { setError('Select a production date and enter the operator name.'); return; }
-    if (inputReels.length < 2 || inputReels.some(line => !line.reelId || !Number.isFinite(Number(line.requestedWidthInches)) || Number(line.requestedWidthInches) <= 0 || !Number.isFinite(Number(line.weightConsumedKg)) || Number(line.weightConsumedKg) <= 0)) { setError('Select each source lot and enter a positive required width and consumed weight.'); return; }
-    if (!outputSheets.length || outputSheets.some(line => !Number.isFinite(Number(line.lengthInches)) || Number(line.lengthInches) <= 0 || !Number.isFinite(Number(line.widthInches)) || Number(line.widthInches) <= 0 || !Number.isInteger(Number(line.sheetCount)) || Number(line.sheetCount) < 1 || !Number.isFinite(Number(line.totalWeightKg)) || Number(line.totalWeightKg) <= 0)) { setError('Each output row needs positive dimensions, a whole sheet quantity and a positive total weight.'); return; }
-    const invalidConsumption = rawMaterialConsumptions.some(line => {
-      if (!line.materialId && !line.quantity) return false;
-      const quantity = Number(line.quantity);
-      return !line.materialId || !Number.isFinite(quantity) || quantity <= 0;
-    });
-    if (invalidConsumption) {
-      setError('For each added raw material, select an item and enter a quantity greater than zero, or remove the unused row.');
-      return;
-    }
+    if (inputReels.length < 2 || inputReels.some(line => !line.reelId)) { setError('Select at least one plain-surface reel and one flute reel.'); return; }
+    if (!paperCalculation.valid) { setError(paperCalculation.error || 'Complete reel-in, 2-ply sheet size and sheet-out details to calculate paper weight.'); return; }
 
     try {
       setSubmitting(true);
@@ -93,38 +93,34 @@ export default function ProductionPage() {
         operatorName,
         machineName,
         fluteProfile,
-        recoverableWasteKg: 0,
-        wasteBreakdown: [],
         inputReels: inputReels.map(r => ({
-          ...r,
+          sourceType: r.sourceType,
+          reelRole: r.reelRole,
           reelId: r.sourceType === 'reel' ? r.reelId : undefined,
-          tukdeId: r.sourceType === 'tukde' ? r.reelId : undefined,
-          requestedWidthInches: r.requestedWidthInches === '' ? undefined : Number(r.requestedWidthInches),
-          weightConsumedKg: Number(r.weightConsumedKg)
+          tukdeId: r.sourceType === 'tukde' ? r.reelId : undefined
         })),
-        rawMaterialConsumptions: rawMaterialConsumptions.filter(x => x.materialId && Number(x.quantity) > 0).map(x => ({ materialId: x.materialId, quantity: Number(x.quantity) })),
         outputSheets: outputSheets.map(s => ({
-          ...s,
-          ply: Number(s.ply),
+          ply: 2,
           lengthInches: Number(s.lengthInches),
           widthInches: Number(s.widthInches),
-          sheetCount: Number(s.sheetCount),
-          totalWeightKg: Number(s.totalWeightKg)
+          sheetCount: Number(s.sheetCount)
         }))
       });
 
-      setSuccess(`Success! ${res.runNumber} recorded. Sheet stock has been updated.`);
+      const transfers = (res.transferredReels || []).length
+        ? ' ' + res.transferredReels.map(item => item.reelCode + ' moved to Tukde as ' + item.tukdeCode + ' (' + Number(item.remainingWeightKg).toFixed(2) + ' kg).').join(' ')
+        : '';
+      setSuccess(`${res.runNumber} recorded. Calculated paper consumption: ${Number(res.totalPaperWeightKg || 0).toFixed(2)} kg.${transfers}`);
       
       // Reset form
       setOperatorName('');
       setMachineName('');
       setFluteProfile('narrow');
       setInputReels([
-        { reelRole: 'plain_surface', sourceType: availableTukdes.length ? 'tukde' : 'reel', reelId: '', requestedWidthInches: '', weightConsumedKg: '' },
-        { reelRole: 'flute', sourceType: availableTukdes.length ? 'tukde' : 'reel', reelId: '', requestedWidthInches: '', weightConsumedKg: '' }
+        { reelRole: 'plain_surface', sourceType: 'reel', reelId: '' },
+        { reelRole: 'flute', sourceType: 'reel', reelId: '' }
       ]);
-      setOutputSheets([{ ply: 2, lengthInches: '', widthInches: '', sheetCount: '', totalWeightKg: '' }]);
-      setRawMaterialConsumptions([]);
+      setOutputSheets([{ ply: 2, lengthInches: '', widthInches: '', sheetCount: '' }]);
       fetchReels(); // Refresh physical reels drop-down
 
     } catch (err) {
@@ -134,13 +130,35 @@ export default function ProductionPage() {
     }
   };
 
+  const handleMarkReelConsumed = async event => {
+    event.preventDefault();
+    if (markingConsumed) return;
+    if (!consumedReelId) { setError('Select the reel that is physically empty.'); return; }
+    if (consumedReelReason.trim().length < 4) { setError('Enter a short confirmation note.'); return; }
+    setMarkingConsumed(true);
+    setError('');
+    setSuccess('');
+    try {
+      const result = await productionService.markReelConsumed(consumedReelId, consumedReelReason.trim());
+      setSuccess(result.message + ' ' + result.reelCode + ': ' +
+        Number(result.remainingWeightWrittenOffKg || 0).toFixed(2) + ' kg written off.');
+      setConsumedReelId('');
+      setShowConsumedReelEntry(false);
+      await fetchReels({ from, to });
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to mark this reel fully consumed.');
+    } finally {
+      setMarkingConsumed(false);
+    }
+  };
+
   if (loading) return <div className="flex h-64 items-center justify-center"><Loader2 className="animate-spin text-blue-600" size={32} /></div>;
 
   return (
     <div className="erp-production-page mx-auto w-full max-w-7xl min-w-0 space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">Corrugation — 2-Ply Production</h1>
-        <p className="mt-1 text-sm text-slate-500">Worker 1: consume one plain-surface reel and one flute reel to produce 2-ply corrugated roll, then record the cut 2-ply sheet sizes. Sheet pasting is a separate operation.</p>
+        <p className="mt-1 max-w-3xl text-sm leading-5 text-slate-500">Select the reels fed into the corrugator, enter each 2-ply sheet size and the number of sheets produced. The ERP calculates paper consumption from GSM and flute profile — no manual kilogram estimates.</p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
@@ -167,33 +185,17 @@ export default function ProductionPage() {
           </div>
         </div>
 
-        <section className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h2 className="text-lg font-semibold text-emerald-900">Raw materials consumed in this run</h2><p className="text-xs text-emerald-800">Optional · quantities are entered in each material's registered unit and deducted when this production run is saved.</p></div>
-            <button type="button" onClick={() => setRawMaterialConsumptions(current => [...current, { materialId: '', quantity: '' }])} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800">+ Add material</button>
-          </div>
-          {rawMaterialConsumptions.map((line, index) => {
-            const selected = rawMaterials.find(m => m._id === line.materialId);
-            return <div key={index} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-              <select value={line.materialId} onChange={e => { const next=[...rawMaterialConsumptions]; next[index]={...next[index],materialId:e.target.value}; setRawMaterialConsumptions(next); }} required className="min-w-0 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm sm:col-span-7">
-                <option value="">Select raw material</option>{rawMaterials.map(m=><option key={m._id} value={m._id}>{m.code} · {m.name} ({m.currentQty} {m.uom} available)</option>)}
-              </select>
-              <div className="min-w-0 sm:col-span-4"><input type="number" min="0.000001" step="any" required value={line.quantity} onChange={e=>{const next=[...rawMaterialConsumptions];next[index]={...next[index],quantity:e.target.value};setRawMaterialConsumptions(next);}} placeholder={selected ? 'Quantity ('+selected.uom+')' : 'Quantity'} className="w-full rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm"/><p className="mt-1 text-[11px] text-emerald-800">{selected ? 'Rate ₹'+Number(selected.averageRate||0).toFixed(2)+' / '+selected.uom : 'Choose a material first'}</p></div>
-              <button type="button" onClick={()=>setRawMaterialConsumptions(rawMaterialConsumptions.filter((_,i)=>i!==index))} className="justify-self-start rounded-lg px-2 py-1 text-sm text-red-600 hover:bg-red-50 sm:col-span-1">Remove</button>
-            </div>;
-          })}
-          {!rawMaterials.length && <p className="text-xs text-amber-700">No raw materials with confirmed units are available. Confirm pending units or add materials and record inward stock in Raw Material Stock first.</p>}
-        </section>
+
 
         <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
           {/* Input Materials (Reels) */}
           <div className="min-w-0 rounded-2xl border border-amber-200 bg-amber-50/30 p-4 sm:p-5">
             <div className="mb-4 flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
-                <h2 className="text-lg font-semibold text-amber-900">Input Materials</h2>
-                <p className="mt-1 max-w-xl text-xs leading-5 text-amber-800">Choose verified Tukde first; use fresh reels when the offcut is unsuitable or insufficient.</p>
+                <h2 className="text-lg font-semibold text-amber-900">Reel-in</h2>
+                <p className="mt-1 max-w-xl text-xs leading-5 text-amber-800">Select the paper reels or verified Tukde fed into this run. Add multiple reels in the order they enter the corrugator.</p>
               </div>
-              <span className="inline-flex max-w-full shrink-0 rounded-full bg-amber-100/80 px-2.5 py-1 text-[11px] font-semibold leading-4 text-amber-900">Both paper roles required · max 10 lots</span>
+              <span className="inline-flex max-w-full shrink-0 rounded-full bg-amber-100/80 px-2.5 py-1 text-[11px] font-semibold leading-4 text-amber-900">Plain + flute · max 10 inputs</span>
             </div>
             
             <div className="space-y-3">
@@ -208,119 +210,189 @@ export default function ProductionPage() {
                     const remaining = Number(item.remainingWeightKg?.$numberDecimal || item.remainingWeightKg || 0);
                     return {
                       value: item._id,
-                      label: code + ' · ' + width + ' inch · BF ' + item.bf + ' · ' + item.gsm + ' GSM · ' + (item.quality === 'GY' ? 'GY' : 'Natural') + ' · ' + remaining.toFixed(2) + ' kg left',
+                      label: code + ' · ' + width + ' inch · BF ' + item.bf + ' · ' + item.gsm + ' GSM · ' +
+                        (item.quality === 'GY' ? 'GY' : 'Natural') + ' · ' + remaining.toFixed(2) + ' kg left',
                       searchText: [code, width, item.bf, item.gsm, item.quality, remaining].join(' ')
                     };
                   });
-                return <div key={idx} className="space-y-2 rounded-xl border border-amber-200 bg-white/70 p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold uppercase tracking-wide text-amber-900">{input.reelRole === 'plain_surface' ? 'Plain-surface paper' : 'Flute paper'} · Source {idx + 1}</p>
-                    <button type="button" onClick={() => setInputReels(current => current.filter((_, index) => index !== idx))} disabled={inputReels.filter(line => line.reelRole === input.reelRole).length <= 1} className="text-xs font-semibold text-rose-600 disabled:opacity-30">Remove</button>
-                  </div>
-                  <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[minmax(135px,0.75fr)_minmax(0,1.25fr)]">
-                    <label className="min-w-0 text-xs leading-4 text-amber-800">Stock type
-                      <select value={input.sourceType} onChange={e => {
-                        const next = [...inputReels];
-                        next[idx] = { ...next[idx], sourceType: e.target.value, reelId: '', requestedWidthInches: '' };
-                        setInputReels(next);
-                      }} className="mt-1 w-full rounded-lg border border-amber-200 bg-white px-2 py-2 text-sm">
-                        <option value="tukde">Tukde first</option>
-                        <option value="reel">Fresh reel</option>
-                      </select>
-                    </label>
-                    <div className="min-w-0">
-                      <label className="mb-1 block text-xs leading-4 text-amber-800">{input.sourceType === 'tukde' ? 'Verified Tukde' : 'Paper reel'}</label>
-                      <SearchableSelect required value={input.reelId} onChange={value => {
-                        const next = [...inputReels];
-                        const selected = sources.find(item => item._id === value);
-                        next[idx].reelId = value;
-                        if (selected && !next[idx].requestedWidthInches) {
-                          next[idx].requestedWidthInches = String(input.sourceType === 'tukde' ? selected.widthInches : selected.reelWidthInches);
-                        }
-                        setInputReels(next);
-                      }} placeholder="Search code, size, BF or GSM…" selectPlaceholder="Select paper stock…" selectClassName="min-w-0 w-full max-w-full rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm" options={sourceOptions} />
+                const selected = sources.find(item => String(item._id) === String(input.reelId));
+                const remaining = Number(selected?.remainingWeightKg?.$numberDecimal || selected?.remainingWeightKg || 0);
+                const calculatedUse = usageForSource(input.reelId);
+                return (
+                  <div key={idx} className="space-y-2 rounded-xl border border-amber-200 bg-white p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-bold uppercase tracking-wide text-amber-900">
+                        {input.reelRole === 'plain_surface' ? 'Plain-surface paper' : 'Flute paper'} · Reel-in {idx + 1}
+                      </p>
+                      <button type="button" onClick={() => setInputReels(current => current.filter((_, index) => index !== idx))}
+                        disabled={inputReels.filter(line => line.reelRole === input.reelRole).length <= 1}
+                        className="text-xs font-semibold text-rose-600 disabled:opacity-30">Remove</button>
                     </div>
-                    <label className="min-w-0 text-xs leading-4 text-amber-800">Required width (in)
-                      <input type="number" min="0.1" step="0.1" required placeholder="Inches" value={input.requestedWidthInches} onChange={e => {
-                        const next=[...inputReels]; next[idx].requestedWidthInches=e.target.value; setInputReels(next);
-                      }} className="mt-1 w-full rounded-lg border border-amber-200 px-2 py-2 text-sm bg-white" />
-                    </label>
-                    <label className="min-w-0 text-xs leading-4 text-amber-800">Consumed kg
-                      <input type="number" min="0.001" step="0.001" required placeholder="Kg used" value={input.weightConsumedKg} onChange={e => {
-                        const next=[...inputReels]; next[idx].weightConsumedKg=e.target.value; setInputReels(next);
-                      }} className="mt-1 w-full rounded-lg border border-amber-200 px-2 py-2 text-sm bg-white" />
-                    </label>
+                    <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[minmax(125px,0.7fr)_minmax(0,1.3fr)]">
+                      <label className="min-w-0 text-xs leading-4 text-amber-800">Stock type
+                        <select value={input.sourceType} onChange={event => {
+                          const next = [...inputReels];
+                          next[idx] = { ...next[idx], sourceType: event.target.value, reelId: '' };
+                          setInputReels(next);
+                        }} className="mt-1 w-full rounded-lg border border-amber-200 bg-white px-2 py-2 text-sm">
+                          <option value="reel">Fresh reel</option>
+                          <option value="tukde">Verified Tukde</option>
+                        </select>
+                      </label>
+                      <div className="min-w-0">
+                        <label className="mb-1 block text-xs leading-4 text-amber-800">
+                          {input.sourceType === 'tukde' ? 'Select Tukde' : 'Select paper reel'}
+                        </label>
+                        <SearchableSelect required value={input.reelId} onChange={value => {
+                          const next = [...inputReels];
+                          next[idx] = { ...next[idx], reelId: value };
+                          setInputReels(next);
+                        }} placeholder="Search reel code, width, BF or GSM…" selectPlaceholder="Select stock…" 
+                          selectClassName="min-w-0 w-full max-w-full rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm"
+                          options={sourceOptions} />
+                      </div>
+                    </div>
+                    {selected && (
+                      <div className="space-y-2 rounded-lg bg-amber-50 px-3 py-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-amber-900">{selected.gsm} GSM · {selected.bf} BF · {remaining.toFixed(2)} kg available</span>
+                          {paperCalculation.valid && calculatedUse > 0 &&
+                            <span className="font-semibold tabular-nums text-amber-900">Calculated use: {calculatedUse.toFixed(2)} kg</span>}
+                        </div>
+                        {paperCalculation.valid && calculatedUse > 0 && (() => {
+                          const remainingAfter = remainingAfterSource(input.reelId, remaining);
+                          return (
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 pt-2">
+                              <span className="text-slate-600">Balance after this run: {remainingAfter.toFixed(2)} kg</span>
+                              {remainingAfter <= 0.000001
+                                ? <span className="font-semibold text-rose-700">Fully consumed</span>
+                                : remainingAfter <= 200
+                                  ? <span className="font-semibold text-amber-800">Moves to Tukde</span>
+                                  : <span className="font-semibold text-emerald-700">Remains in Reel Stock</span>}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    )}
                   </div>
-                </div>;
+                );
               })}
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => setInputReels(current => [...current, { reelRole: 'plain_surface', sourceType: availableTukdes.length ? 'tukde' : 'reel', reelId: '', requestedWidthInches: '', weightConsumedKg: '' }])} disabled={inputReels.length >= 10} className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-amber-900 disabled:opacity-40">+ Add plain-surface lot</button>
-                <button type="button" onClick={() => setInputReels(current => [...current, { reelRole: 'flute', sourceType: availableTukdes.length ? 'tukde' : 'reel', reelId: '', requestedWidthInches: '', weightConsumedKg: '' }])} disabled={inputReels.length >= 10} className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-amber-900 disabled:opacity-40">+ Add flute lot</button>
+                <button type="button" onClick={() => setInputReels(current => [...current, {
+                  reelRole: 'plain_surface', sourceType: availableTukdes.length ? 'tukde' : 'reel', reelId: ''
+                }])} disabled={inputReels.length >= 10}
+                  className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-amber-900 disabled:opacity-40">+ Add plain-surface reel</button>
+                <button type="button" onClick={() => setInputReels(current => [...current, {
+                  reelRole: 'flute', sourceType: availableTukdes.length ? 'tukde' : 'reel', reelId: ''
+                }])} disabled={inputReels.length >= 10}
+                  className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-amber-900 disabled:opacity-40">+ Add flute reel</button>
               </div>
-              {!availableTukdes.length && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">No verified, specified Tukde are ready to issue. Verify their physical weight and width, BF and GSM in Tukde Stock first. Estimated-weight and mixed pieces stay unavailable until confirmed.</p>}
               <div className="rounded-lg border border-amber-200 bg-white p-3">
                 <label className="mb-1 block text-xs font-semibold text-amber-900">Flute profile</label>
-                <select required value={fluteProfile} onChange={e => setFluteProfile(e.target.value)} className="w-full rounded-lg border border-amber-200 px-3 py-2 text-sm bg-white">
+                <select required value={fluteProfile} onChange={event => setFluteProfile(event.target.value)}
+                  className="w-full rounded-lg border border-amber-200 px-3 py-2 text-sm bg-white">
                   <option value="narrow">Narrow flute · 50% extra paper (1.50×)</option>
                   <option value="broad">Broad flute · 60% extra paper (1.60×)</option>
                 </select>
-                <p className="mt-1 text-xs text-amber-800">Expected flute consumption is estimated from all plain-surface and flute lots using consumed-weight averaged GSM and widths. Actual consumed kg remains recorded from the worker's measurement; any variance is retained for review.</p>
+                <p className="mt-1 text-xs leading-5 text-amber-800">
+                  Reel rows are consumed top-to-bottom within each paper role. The next reel is used only when the previous selected reel runs out.
+                </p>
               </div>
-              <div className="rounded-lg bg-amber-100/70 p-3 text-xs text-amber-900">
-                Every selected reel or verified Tukde lot retains its own BF, GSM, quality and rate. You can combine several Tukde pieces for either paper role; each selected lot is deducted separately.
+              <div className="rounded-lg bg-amber-100/70 p-3 text-xs leading-5 text-amber-900">
+                The ERP calculates paper use from reel GSM, 2-ply sheet dimensions and sheet quantity. No one needs to estimate consumed kilograms. Any reel left with 200 kg or less is automatically transferred to Tukde stock.
               </div>
-              <div className="pt-2 text-right text-sm font-semibold text-amber-800">
-                Total Input: {totalInputWeight.toFixed(2)} kg
-              </div>
+              {paperCalculation.valid ? (
+                <div className="rounded-lg border border-amber-200 bg-white p-3">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-semibold text-amber-900">Calculated paper deduction</span>
+                    <strong className="tabular-nums text-amber-900">{totalInputWeight.toFixed(2)} kg</strong>
+                  </div>
+                  <div className="mt-1 flex justify-between text-xs text-slate-600">
+                    <span>Plain: {paperCalculation.outputs.reduce((sum, row) => sum + row.plainPaperWeightKg, 0).toFixed(2)} kg</span>
+                    <span>Flute: {paperCalculation.outputs.reduce((sum, row) => sum + row.flutePaperWeightKg, 0).toFixed(2)} kg</span>
+                  </div>
+                </div>
+              ) : (
+                <p className="rounded-lg border border-amber-200 bg-white/70 p-3 text-xs leading-5 text-slate-500">
+                  Select both input reels and complete the output sheet sizes and quantities to see the calculated deduction.
+                </p>
+              )}
             </div>
           </div>
 
           {/* Output Sheets */}
           <div className="min-w-0 rounded-2xl border border-blue-200 bg-blue-50/30 p-4 sm:p-5">
             <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold text-blue-900">Output Sheets</h2>
-              <button type="button" onClick={() => setOutputSheets([...outputSheets, { ply: 2, lengthInches: '', widthInches: '', sheetCount: '', totalWeightKg: '' }])} className="flex items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900">
-                <Plus size={16} /> Add Cut Size
+              <div>
+                <h2 className="text-lg font-semibold text-blue-900">2-ply Sheet-out</h2>
+                <p className="mt-1 text-xs text-blue-800">Enter the size and quantity that came out of the corrugator.</p>
+              </div>
+              <button type="button" onClick={() => setOutputSheets(current => [...current, {
+                ply: 2, lengthInches: '', widthInches: '', sheetCount: ''
+              }])} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50">
+                <Plus size={16} /> Add sheet size
               </button>
             </div>
 
-            <div className="space-y-4">
-              {outputSheets.map((out, idx) => (
-                <div key={idx} className="relative grid min-w-0 grid-cols-1 gap-3 border-b border-blue-100 pb-3 last:border-0 sm:grid-cols-2">
-                  <div className="min-w-0">
-                    <label className="text-xs text-slate-500">Ply</label>
-                    <select value={out.ply} onChange={e => { const newOut = [...outputSheets]; newOut[idx].ply = e.target.value; setOutputSheets(newOut); }} className="w-full rounded-lg border border-blue-200 px-2 py-1.5 text-sm bg-white outline-none focus:border-blue-400">
-                      <option value="2">2 Ply intermediate</option>
-                    </select>
-                  </div>
-                  <div className="min-w-0">
-                    <label className="text-xs text-slate-500">L x W (in)</label>
-                    <div className="flex items-center gap-1">
-                      <input type="number" required placeholder="L" value={out.lengthInches} onChange={e => { const newOut = [...outputSheets]; newOut[idx].lengthInches = e.target.value; setOutputSheets(newOut); }} className="w-full rounded-lg border border-blue-200 px-2 py-1.5 text-sm bg-white" />
-                      <span className="text-slate-400 text-xs">x</span>
-                      <input type="number" required placeholder="W" value={out.widthInches} onChange={e => { const newOut = [...outputSheets]; newOut[idx].widthInches = e.target.value; setOutputSheets(newOut); }} className="w-full rounded-lg border border-blue-200 px-2 py-1.5 text-sm bg-white" />
+            <div className="space-y-3">
+              {outputSheets.map((out, idx) => {
+                const calculated = paperCalculation.valid ? paperCalculation.outputs[idx] : null;
+                return (
+                  <div key={idx} className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-blue-100 bg-white p-3 sm:grid-cols-2">
+                    <div className="flex items-center justify-between gap-2 sm:col-span-2">
+                      <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800">2-ply output · Size {idx + 1}</span>
+                      {outputSheets.length > 1 && (
+                        <button type="button" onClick={() => setOutputSheets(current => current.filter((_, index) => index !== idx))}
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50">
+                          <Trash2 size={14} /> Remove
+                        </button>
+                      )}
                     </div>
-                  </div>
-                  <div className="min-w-0">
-                    <label className="text-xs text-slate-500">Qty</label>
-                    <input type="number" required placeholder="Sheets" value={out.sheetCount} onChange={e => { const newOut = [...outputSheets]; newOut[idx].sheetCount = e.target.value; setOutputSheets(newOut); }} className="w-full rounded-lg border border-blue-200 px-2 py-1.5 text-sm bg-white" />
-                  </div>
-                  <div className="flex min-w-0 items-end gap-2">
-                    <div className="min-w-0 flex-1">
-                      <label className="text-xs text-slate-500">Total Wt (kg)</label>
-                      <input type="number" step="any" required placeholder="Weight" value={out.totalWeightKg} onChange={e => { const newOut = [...outputSheets]; newOut[idx].totalWeightKg = e.target.value; setOutputSheets(newOut); }} className="w-full rounded-lg border border-blue-200 px-2 py-1.5 text-sm bg-white" />
-                    </div>
-                    {outputSheets.length > 1 && (
-                      <button type="button" onClick={() => setOutputSheets(outputSheets.filter((_, i) => i !== idx))} className="mb-1 text-red-500 hover:text-red-700">
-                        <Trash2 size={16} />
-                      </button>
+                    <label className="min-w-0 text-xs font-medium text-slate-600">Length (in)
+                      <input type="number" min="0.1" step="0.1" required placeholder="Sheet length"
+                        value={out.lengthInches} onChange={event => setOutputSheets(current => current.map((row, index) =>
+                          index === idx ? { ...row, lengthInches: event.target.value } : row))}
+                        className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm" />
+                    </label>
+                    <label className="min-w-0 text-xs font-medium text-slate-600">Width (in)
+                      <input type="number" min="0.1" step="0.1" required placeholder="Sheet width"
+                        value={out.widthInches} onChange={event => setOutputSheets(current => current.map((row, index) =>
+                          index === idx ? { ...row, widthInches: event.target.value } : row))}
+                        className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm" />
+                    </label>
+                    <label className="min-w-0 text-xs font-medium text-slate-600 sm:col-span-2">Sheets produced
+                      <input type="number" min="1" step="1" required placeholder="Number of sheets"
+                        value={out.sheetCount} onChange={event => setOutputSheets(current => current.map((row, index) =>
+                          index === idx ? { ...row, sheetCount: event.target.value } : row))}
+                        className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm" />
+                    </label>
+                    {calculated ? (
+                      <div className="rounded-lg bg-blue-50 p-3 sm:col-span-2">
+                        <div className="flex flex-wrap justify-between gap-2 text-xs text-blue-900">
+                          <span>Plain paper: {calculated.plainPaperWeightKg.toFixed(2)} kg</span>
+                          <span>Flute paper: {calculated.flutePaperWeightKg.toFixed(2)} kg</span>
+                        </div>
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-blue-900">Calculated 2-ply paper weight</span>
+                          <strong className="text-lg tabular-nums text-blue-900">{calculated.totalWeightKg.toFixed(2)} kg</strong>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="rounded-lg bg-blue-50 p-3 text-xs leading-5 text-slate-500 sm:col-span-2">
+                        Calculated weight appears when reel-in, dimensions and sheet quantity are complete.
+                      </p>
                     )}
                   </div>
+                );
+              })}
+              {paperCalculation.valid ? (
+                <div className="rounded-xl border border-blue-200 bg-white p-3 text-right">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total calculated sheet-out weight</p>
+                  <p className="mt-1 text-2xl font-bold tabular-nums text-blue-900">{totalOutputWeight.toFixed(2)} kg</p>
                 </div>
-              ))}
-              <div className="pt-2 text-right text-sm font-semibold text-blue-800">
-                Total Output: {totalOutputWeight.toFixed(2)} kg
-              </div>
+              ) : paperCalculation.error && outputSheets.some(row => row.sheetCount || row.lengthInches || row.widthInches) ? (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">{paperCalculation.error}</p>
+              ) : null}
             </div>
           </div>
         </div>
@@ -331,15 +403,10 @@ export default function ProductionPage() {
 
         {/* Footer Summary & Submit */}
         <div className="flex flex-col sm:flex-row items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex gap-6 mb-4 sm:mb-0">
-            <div className="text-center">
-              <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">Net Input</p>
-              <p className="text-lg font-bold text-amber-600">{totalInputWeight.toFixed(2)} kg</p>
-            </div>
-            <div className="text-center">
-              <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">Net Output</p>
-              <p className="text-lg font-bold text-blue-600">{totalOutputWeight.toFixed(2)} kg</p>
-            </div>
+          <div className="mb-4 sm:mb-0">
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Calculated paper consumption</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-blue-900">{paperCalculation.valid ? totalOutputWeight.toFixed(2) : '—'} kg</p>
+            <p className="text-xs text-slate-500">Plain + flute paper · based on GSM and sheet-out</p>
           </div>
 
           <button type="submit" disabled={submitting} className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:opacity-70">
@@ -350,12 +417,64 @@ export default function ProductionPage() {
         {error && <div className="rounded-xl bg-red-50 p-4 text-sm font-medium text-red-700 border border-red-100">{error}</div>}
         {success && <div className="rounded-xl bg-emerald-50 p-4 text-sm font-medium text-emerald-700 border border-emerald-100">{success}</div>}
       </form>
+      <section className="overflow-hidden rounded-2xl border border-rose-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+          <div className="min-w-0">
+            <h2 className="font-semibold text-slate-900">Consumed Reel Entry</h2>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">
+              Use this separate entry only when a reel is physically empty but the calculated stock balance is still above zero.
+            </p>
+          </div>
+          <button type="button" onClick={() => setShowConsumedReelEntry(value => !value)}
+            className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100">
+            <CheckCircle2 size={16}/>{showConsumedReelEntry ? 'Close entry' : 'Mark consumed reel'}
+          </button>
+        </div>
+        {showConsumedReelEntry && (
+          <form onSubmit={handleMarkReelConsumed} className="grid min-w-0 gap-3 border-t border-rose-100 bg-rose-50/40 p-4 sm:grid-cols-2 sm:p-5">
+            <label className="min-w-0 text-xs font-semibold text-slate-700">
+              Select physically empty reel
+              <select required value={consumedReelId} onChange={event => setConsumedReelId(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal">
+                <option value="">Choose a reel</option>
+                {availableReels.map(reel => {
+                  const balance = Number(reel.remainingWeightKg?.$numberDecimal || reel.remainingWeightKg || 0);
+                  return <option key={reel._id} value={reel._id}>
+                    {reel.reelCode} · {reel.reelWidthInches}" · BF {reel.bf} · {reel.gsm} GSM · {balance.toFixed(2)} kg balance
+                  </option>;
+                })}
+              </select>
+              {selectedConsumedReel && (
+                <span className="mt-1 block font-normal text-slate-500">
+                  Current calculated balance: {Number(selectedConsumedReel.remainingWeightKg?.$numberDecimal || selectedConsumedReel.remainingWeightKg || 0).toFixed(2)} kg
+                </span>
+              )}
+            </label>
+            <label className="min-w-0 text-xs font-semibold text-slate-700">
+              Confirmation note
+              <textarea required minLength={4} maxLength={500} rows={2} value={consumedReelReason}
+                onChange={event => setConsumedReelReason(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal"/>
+            </label>
+            <div className="rounded-lg border border-rose-200 bg-white p-3 text-xs leading-5 text-rose-800 sm:col-span-2">
+              <AlertTriangle size={14} className="mr-1 inline-block"/> This action closes the reel and writes off its entire remaining calculated balance. Confirm only after the physical reel is empty. It does not create a new production run.
+            </div>
+            <div className="flex justify-end sm:col-span-2">
+              <button type="submit" disabled={markingConsumed || !consumedReelId}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-rose-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-50">
+                {markingConsumed ? <Loader2 size={16} className="animate-spin"/> : <CheckCircle2 size={16}/>}
+                {markingConsumed ? 'Saving…' : 'Confirm reel is fully consumed'}
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
       <DateRangeFilter from={from} to={to} onFromChange={setFrom} onToChange={setTo} onApply={() => fetchReels({ from, to })} onReset={() => { setFrom(''); setTo(''); fetchReels({}); }} loading={loading} label="Production date range" />
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">Recent Production Runs</h2>
-            <p className="text-sm text-slate-500">Date-filtered production runs with reel-to-sheet traceability and width substitutions</p>
+            <p className="text-sm text-slate-500">Date-filtered runs with source-reel traceability and calculated paper weights</p>
           </div>
           <button type="button" onClick={() => fetchReels({ from, to })} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Refresh</button>
         </div>
@@ -378,8 +497,8 @@ export default function ProductionPage() {
                     <div className="space-y-2">
                       {(run.inputReels || []).map((input, index) => (
                         <div key={input._id || input.reelId || index} className="rounded-lg bg-slate-50 p-3 text-sm">
-                          <div className="font-medium text-slate-800">{input.sourceType === 'tukde' ? 'Tukde ' + (input.tukdeCode || input.reelCode || '') : input.reelCode || 'Reel'} · {Number(input.weightConsumedKg?.$numberDecimal || input.weightConsumedKg || 0).toFixed(2)} kg</div>
-                          <div className="text-xs text-slate-500">Required {input.requestedWidthInches || '—'}" · Actual {input.actualWidthInches || '—'}" · Difference {Number(input.widthVarianceInches || 0) > 0 ? '+' : ''}{Number(input.widthVarianceInches || 0).toFixed(2)}"</div>
+                          <div className="font-medium text-slate-800">{input.sourceType === 'tukde' ? 'Tukde ' + (input.tukdeCode || input.reelCode || '') : input.reelCode || 'Reel'} · {Number(input.weightConsumedKg?.$numberDecimal || input.weightConsumedKg || 0).toFixed(2)} kg calculated use</div>
+                          <div className="text-xs text-slate-500">{input.reelRole === 'plain_surface' ? 'Plain-surface' : 'Flute'} · {input.gsm} GSM · {input.actualWidthInches || '—'}" source width</div>
                           <div className="text-xs text-slate-500">Landed rate ₹{Number(input.landedRatePerKg?.$numberDecimal || input.landedRatePerKg || 0).toFixed(2)}/kg · Material ₹{Number(input.materialCost?.$numberDecimal || input.materialCost || 0).toFixed(2)}</div>
                         </div>
                       ))}
@@ -390,7 +509,7 @@ export default function ProductionPage() {
                     <div className="space-y-2">
                       {(run.outputSheets || []).map((sheet, index) => (
                         <div key={sheet._id || index} className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
-                          {sheet.ply} Ply · {sheet.lengthInches}" × {sheet.widthInches}" · {sheet.sheetCount} sheets · {Number(sheet.totalWeightKg?.$numberDecimal || sheet.totalWeightKg || 0).toFixed(2)} kg · ₹{Number(sheet.unitCostPerKg?.$numberDecimal || sheet.unitCostPerKg || 0).toFixed(2)}/kg
+                          {sheet.ply} Ply · {sheet.lengthInches}" × {sheet.widthInches}" · {sheet.sheetCount} sheets · {Number(sheet.totalWeightKg?.$numberDecimal || sheet.totalWeightKg || 0).toFixed(2)} kg total · Plain {Number(sheet.plainPaperWeightKg?.$numberDecimal || sheet.plainPaperWeightKg || 0).toFixed(2)} kg + Flute {Number(sheet.flutePaperWeightKg?.$numberDecimal || sheet.flutePaperWeightKg || 0).toFixed(2)} kg · ₹{Number(sheet.unitCostPerKg?.$numberDecimal || sheet.unitCostPerKg || 0).toFixed(2)}/kg
                         </div>
                       ))}
                     </div>

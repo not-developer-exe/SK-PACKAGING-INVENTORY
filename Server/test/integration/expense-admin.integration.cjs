@@ -16,6 +16,7 @@ const writeAuditLog = require('../../src/utils/writeAuditLog');
 const Invoice = require('../../src/models/Invoice.model');
 const Dispatch = require('../../src/models/Dispatch.model');
 const ReelUnit = require('../../src/models/ReelUnit.model');
+const TukdeUnit = require('../../src/models/TukdeUnit.model');
 const ProductionRun = require('../../src/models/ProductionRun.model');
 const CorrugatedSheet = require('../../src/models/CorrugatedSheet.model');
 const CutSheetBatch = require('../../src/models/CutSheetBatch.model');
@@ -602,29 +603,46 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
       shift: 'Day', operatorName: 'Phase 2 Integration', machineName: 'Corrugation Line 1',
       runDate: '2026-10-15',
       inputReels: [
-        { reelId: String(productionReel._id), reelRole: 'plain_surface', requestedWidthInches: 36, weightConsumedKg: 50 },
-        { reelId: String(fluteReel._id), reelRole: 'flute', requestedWidthInches: 36, weightConsumedKg: 50 }
+        { reelId: String(productionReel._id), reelRole: 'plain_surface' },
+        { reelId: String(fluteReel._id), reelRole: 'flute' }
       ],
-      outputSheets: [{ ply: 2, lengthInches: 36, widthInches: 24, sheetCount: 100, totalWeightKg: 90 }],
-      recoverableWasteKg: 5,
-      wasteBreakdown: [{ category: 'edge_trim', weightKg: 3 }, { category: 'setup_waste', weightKg: 2 }]
+      outputSheets: [{ ply: 2, lengthInches: 36, widthInches: 24, sheetCount: 100 }]
     }
   });
   assert.equal(production.status, 201);
   const run = await ProductionRun.findOne({ runNumber: production.data.runNumber });
-  assert.equal(Number(run.totalInputWeightKg.toString()), 100);
-  assert.equal(Number(run.totalOutputWeightKg.toString()), 90);
-  assert.equal(Number(run.totalMaterialCost.toString()), 4400);
-  assert.equal(Number(run.materialCostPerOutputKg.toString()), 48.888889);
-  assert.equal(Number(run.recoverableWasteKg.toString()), 5);
+  assert.equal(Number(run.totalInputWeightKg.toString()), 17.837383);
+  assert.equal(Number(run.totalOutputWeightKg.toString()), 17.837383);
+  assert.equal(Number(run.plainPaperWeightKg.toString()), 7.803855);
+  assert.equal(Number(run.flutePaperWeightKg.toString()), 10.033528);
+  assert.equal(run.paperWeightCalculationMethod, 'sheet_area_gsm');
+  assert.equal(Number(run.totalMaterialCost.toString()), 784.85);
+  assert.equal(Number(run.materialCostPerOutputKg.toString()), 44.000289);
+  assert.equal(Number(run.recoverableWasteKg.toString()), 0);
   assert.equal(run.machineName, 'Corrugation Line 1');
-  assert.equal(run.wasteBreakdown.length, 2);
-  assert.equal(Number(run.processLossKg.toString()), 5);
+  assert.equal(run.wasteBreakdown.length, 0);
+  assert.equal(Number(run.processLossKg.toString()), 0);
+  const plainTransferred = await TukdeUnit.findOne({ sourceReelId: productionReel._id, transferProductionRunId: run._id });
+  const fluteTransferred = await TukdeUnit.findOne({ sourceReelId: fluteReel._id, transferProductionRunId: run._id });
+  assert.ok(plainTransferred);
+  assert.ok(fluteTransferred);
+  assert.equal(plainTransferred.status, 'available');
+  assert.equal(fluteTransferred.status, 'available');
+  assert.equal(Number(plainTransferred.remainingWeightKg.toString()), 42.196145);
+  assert.equal(Number(fluteTransferred.remainingWeightKg.toString()), 39.966472);
+  assert.equal((await ReelUnit.findById(productionReel._id)).status, 'transferred_to_tukde');
+  assert.equal((await ReelUnit.findById(fluteReel._id)).status, 'transferred_to_tukde');
+  assert.equal(Number((await ReelUnit.findById(productionReel._id)).remainingWeightKg.toString()), 0);
+  assert.equal(Number((await ReelUnit.findById(fluteReel._id)).remainingWeightKg.toString()), 0);
 
   const outputSheets = await CorrugatedSheet.find({ productionRunId: run._id }).sort({ ply: 1 });
   assert.equal(outputSheets.length, 1);
   assert.equal(outputSheets[0].ply, 2);
-  assert.equal(Number(outputSheets[0].unitCostPerKg.toString()), 48.888889);
+  assert.equal(Number(outputSheets[0].totalWeightKg.toString()), 17.837383);
+  assert.equal(Number(outputSheets[0].plainPaperWeightKg.toString()), 7.803855);
+  assert.equal(Number(outputSheets[0].flutePaperWeightKg.toString()), 10.033528);
+  assert.equal(outputSheets[0].weightCalculationMethod, 'sheet_area_gsm');
+  assert.equal(Number(outputSheets[0].unitCostPerKg.toString()), 44.000289);
 
   const facingResponse = await api('/api/pasting/facing-material', {
     method: 'POST',
@@ -637,7 +655,7 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
     body: { runDate: '2026-10-15', operatorName: 'Pasting Integration',
       sourceSheetId: String(outputSheets[0]._id), facingBatchId: String(facingResponse.data.batch._id),
       sheetsConsumed: 50, facingSheetsConsumed: 50, outputSheetCount: 50,
-      outputWeightKg: 60, adhesiveWeightKg: 0.5, wasteWeightKg: 1.5 }
+      outputWeightKg: 25, adhesiveWeightKg: 0.5, wasteWeightKg: 1.5 }
   });
   assert.equal(pastingResponse.status, 201);
   const pastedSheet = await CorrugatedSheet.findById(pastingResponse.data.outputSheet._id);
@@ -710,13 +728,13 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
   assert.equal(finishedBox.quantityProduced, 1000);
   assert.equal(finishedBox.quantityAvailable, 1000);
   assert.equal(finishedBox.costingStatus, 'available');
-  // The exact sheet weight allocation produces 1,400.01 at currency precision.
-  assert.equal(finishedBox.materialCost, 1400.01);
-  assert.equal(finishedBox.costPerBox, 1.4);
+  // Calculated 2-ply paper weight flows through pasting and finished-goods costing.
+  assert.equal(finishedBox.materialCost, 496.23);
+  assert.equal(finishedBox.costPerBox, 0.4962);
 
   const remainingSheet = await CorrugatedSheet.findById(pastedSheet._id);
   assert.equal(remainingSheet.sheetCount, 25);
-  assert.equal(Number(remainingSheet.totalWeightKg.toString()), 30);
+  assert.equal(Number(remainingSheet.totalWeightKg.toString()), 12.5);
   const wrongCustomer = await Party.create({ name: 'Dispatch Wrong Customer', type: 'Customer' });
   const wrongDispatch = await api('/api/dispatch', {
     method: 'POST',
@@ -863,8 +881,8 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
   assert.equal(invoice.cgstAmount, 300);
   assert.equal(invoice.sgstAmount, 300);
   assert.equal(invoice.grandTotal, 12600);
-  assert.equal(invoice.costOfGoods, 840);
-  assert.equal(invoice.grossProfit, 11160);
+  assert.equal(invoice.costOfGoods, 297.72);
+  assert.equal(invoice.grossProfit, 11702.28);
   assert.equal((await Party.findById(party._id)).balance, 12600);
 
   const duplicateInvoice = await api('/api/invoices', {
@@ -944,14 +962,14 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
   assert.equal(profitLoss.status, 200);
   assert.equal(profitLoss.data.summary.invoiceCount, 1);
   assert.equal(profitLoss.data.summary.revenue, 12000);
-  assert.equal(profitLoss.data.summary.costOfGoods, 840);
-  assert.equal(profitLoss.data.summary.grossProfit, 11160);
+  assert.equal(profitLoss.data.summary.costOfGoods, 297.72);
+  assert.equal(profitLoss.data.summary.grossProfit, 11702.28);
   assert.equal(profitLoss.data.summary.balanceDue, 0);
   assert.equal(profitLoss.data.summary.operatingExpenses, 200);
   assert.equal(profitLoss.data.summary.financeCosts, 100);
   assert.equal(profitLoss.data.summary.stockLandedCosts, 50);
-  assert.equal(profitLoss.data.summary.operatingProfit, 10960);
-  assert.equal(profitLoss.data.summary.netProfitBeforeTax, 10860);
+  assert.equal(profitLoss.data.summary.operatingProfit, 11502.28);
+  assert.equal(profitLoss.data.summary.netProfitBeforeTax, 11402.28);
   assert.equal(profitLoss.data.summary.expenseCount, 3);
   assert.equal(profitLoss.data.summary.operatingExpenseCount, 1);
   assert.equal(profitLoss.data.summary.financeCostCount, 1);
@@ -969,40 +987,63 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
     movementType: 'production_issue'
   });
   assert.equal(sheetIssue.quantityChange, -25);
-  assert.equal(Number(sheetIssue.weightChangeKg.toString()), -30);
+  assert.equal(Number(sheetIssue.weightChangeKg.toString()), -12.5);
   const finishedMovement = await StockMovement.findOne({
     referenceId: finishedBox._id,
     itemType: 'finished_good'
   });
   assert.equal(finishedMovement.quantityChange, 1000);
 
-  const tinyResidualReel = await ReelUnit.create({
+  const residualReel = await ReelUnit.create({
     reelCode: 'PHASE2-REEL-003', reelWidthInches: 24, bf: 18, gsm: 120, quality: 'Natural',
-    originalWeightKg: 100, remainingWeightKg: 100, ratePerKg: 10, landedRatePerKg: 10, status: 'available'
+    originalWeightKg: 300, remainingWeightKg: 300, ratePerKg: 10, landedRatePerKg: 10, status: 'available'
   });
-  const tinyFluteReel = await ReelUnit.create({
+  const nearEmptyFluteReel = await ReelUnit.create({
     reelCode: 'PHASE2-REEL-004', reelWidthInches: 24, bf: 18, gsm: 100, quality: 'Natural',
     originalWeightKg: 1, remainingWeightKg: 1, ratePerKg: 10, landedRatePerKg: 10, status: 'available'
   });
-  const tinyResidualRun = await api('/api/production', {
+  const calculatedResidualRun = await api('/api/production', {
     method: 'POST',
     body: {
       shift: 'Night',
-      operatorName: 'Residual Stock Test',
+      operatorName: 'Calculated Residual Test',
       runDate: '2026-10-20',
       inputReels: [
-        { reelId: String(tinyResidualReel._id), reelRole: 'plain_surface', requestedWidthInches: 24, weightConsumedKg: 99.9995 },
-        { reelId: String(tinyFluteReel._id), reelRole: 'flute', requestedWidthInches: 24, weightConsumedKg: 0.0005 }
+        { reelId: String(residualReel._id), reelRole: 'plain_surface' },
+        { reelId: String(nearEmptyFluteReel._id), reelRole: 'flute' }
       ],
-      outputSheets: [{ ply: 2, lengthInches: 24, widthInches: 18, sheetCount: 10, totalWeightKg: 99.8 }],
-      recoverableWasteKg: 0.2,
-      wasteBreakdown: [{ category: 'edge_trim', weightKg: 0.2 }]
+      outputSheets: [{ ply: 2, lengthInches: 24, widthInches: 18, sheetCount: 10 }]
     }
   });
-  assert.equal(tinyResidualRun.status, 201);
-  const residual = await ReelUnit.findById(tinyResidualReel._id);
+  assert.equal(calculatedResidualRun.status, 201);
+  const residual = await ReelUnit.findById(residualReel._id);
   assert.equal(residual.status, 'partial');
-  assert.ok(Math.abs(Number(residual.remainingWeightKg.toString()) - 0.0005) < 1e-9);
+  assert.equal(Number(residual.remainingWeightKg.toString()), 299.665549);
+  const transferredFluteReel = await ReelUnit.findById(nearEmptyFluteReel._id);
+  assert.equal(transferredFluteReel.status, 'transferred_to_tukde');
+  assert.equal(Number(transferredFluteReel.remainingWeightKg.toString()), 0);
+  const residualProductionRun = await ProductionRun.findOne({ runNumber: calculatedResidualRun.data.runNumber });
+  const linkedResidualTukde = await TukdeUnit.findOne({
+    sourceReelId: nearEmptyFluteReel._id,
+    transferProductionRunId: residualProductionRun._id
+  });
+  assert.ok(linkedResidualTukde);
+  assert.equal(linkedResidualTukde.status, 'available');
+  assert.equal(Number(linkedResidualTukde.remainingWeightKg.toString()), 0.581936);
+
+  const physicallyEmptyReel = await ReelUnit.create({
+    reelCode: 'PHASE2-REEL-005', reelWidthInches: 24, bf: 18, gsm: 120, quality: 'Natural',
+    originalWeightKg: 75, remainingWeightKg: 75, ratePerKg: 10, landedRatePerKg: 10, status: 'available'
+  });
+  const markConsumed = await api('/api/production/reels/' + physicallyEmptyReel._id + '/consume', {
+    method: 'POST',
+    body: { reason: 'Operator confirmed the reel is physically empty.' }
+  });
+  assert.equal(markConsumed.status, 200);
+  const consumedReel = await ReelUnit.findById(physicallyEmptyReel._id);
+  assert.equal(consumedReel.status, 'consumed');
+  assert.equal(Number(consumedReel.remainingWeightKg.toString()), 0);
+  assert.equal(markConsumed.data.remainingWeightWrittenOffKg, 75);
 
   const fifoSheets = await api('/api/conversion/sheets');
   assert.equal(fifoSheets.status, 200);

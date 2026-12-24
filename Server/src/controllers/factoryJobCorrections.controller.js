@@ -74,6 +74,70 @@ async function restorePaperSource(req, session, source, kind, weightKg, referenc
   });
 }
 
+async function restoreTransferredReelSource(req, session, source, run, reason) {
+  const reel = await ReelUnit.findOne({ _id: source.reelId, ...companyFilter(req) }).session(session);
+  if (!reel) throw fail('The source reel ' + (source.reelCode || source.reelId) + ' no longer exists. No part of this job was reversed.');
+
+  const transfer = await TukdeUnit.findOne({
+    ...companyFilter(req),
+    sourceType: 'reel_transfer',
+    sourceReelId: reel._id,
+    transferProductionRunId: run._id
+  }).session(session);
+
+  if (!transfer) {
+    if (reel.status === 'transferred_to_tukde') {
+      throw fail('Reel ' + reel.reelCode + ' is marked as transferred to Tukde, but its transfer record is missing. Reconcile this stock before reversing ' + run.runNumber + '.');
+    }
+    await restorePaperSource(req, session, source, 'reel', n(source.weightConsumedKg), run.runNumber, reason);
+    return;
+  }
+
+  const originalTransferWeight = n(transfer.originalWeightKg);
+  const remainingTransferWeight = n(transfer.remainingWeightKg);
+  if (transfer.status !== 'available' ||
+      Math.abs(remainingTransferWeight - originalTransferWeight) > 0.001) {
+    throw fail('Tukde ' + transfer.tukdeCode + ' created from Reel ' + reel.reelCode +
+      ' has already been used or changed. Resolve that Tukde stock before reversing ' + run.runNumber + '.');
+  }
+
+  const restoreWeight = n(source.weightConsumedKg) + originalTransferWeight;
+  const currentReelWeight = n(reel.remainingWeightKg);
+  const nextReelWeight = Number((currentReelWeight + restoreWeight).toFixed(6));
+  const fullReelWeight = n(reel.originalWeightKg);
+  if (!Number.isFinite(restoreWeight) || restoreWeight <= 0 || nextReelWeight > fullReelWeight + 0.001) {
+    throw fail('Restoring Reel ' + reel.reelCode + ' and its transferred Tukde would exceed the original reel weight. Reconcile the source first.');
+  }
+
+  transfer.remainingWeightKg = dec(0);
+  transfer.status = 'superseded';
+  transfer.supersededAt = new Date();
+  transfer.supersededReason = ('Reversed with ' + run.runNumber + '. Reason: ' + reason).slice(0, 500);
+  transfer.supersededByBatchReference = 'REV-' + run.runNumber;
+  await transfer.save({ session });
+
+  await logAdjustment(req, session, {
+    referenceId: transfer._id, referenceModel: 'TukdeUnit', itemType: 'tukde',
+    quantityChange: -1, weightChangeKg: -originalTransferWeight,
+    summary: 'Tukde ' + transfer.tukdeCode + ' transfer reversed',
+    notes: 'Removed the unused Tukde created from Reel ' + reel.reelCode +
+      ' while reversing ' + run.runNumber + '. Reason: ' + reason
+  });
+
+  const priorReelStatus = reel.status;
+  reel.remainingWeightKg = dec(nextReelWeight);
+  reel.status = nextReelWeight >= fullReelWeight - 0.001 ? 'available' : 'partial';
+  await reel.save({ session });
+  await logAdjustment(req, session, {
+    referenceId: reel._id, referenceModel: 'ReelUnit', itemType: 'reel',
+    quantityChange: priorReelStatus === 'transferred_to_tukde' ? 1 : 0,
+    weightChangeKg: restoreWeight,
+    summary: 'Reel ' + reel.reelCode + ' and transferred Tukde restored',
+    notes: 'Restored calculated production use and reversed Tukde transfer from ' +
+      run.runNumber + '. Reason: ' + reason
+  });
+}
+
 async function restoreCorrugatedSheet(req, session, sheetId, sheetCount, weightKg, reference, reason) {
   const sheet = await CorrugatedSheet.findOne({ _id: sheetId, ...companyFilter(req) }).session(session);
   if (!sheet || sheet.status === 'voided') throw fail('The source corrugated sheet batch is missing or voided. This job cannot be reversed safely.');
@@ -211,7 +275,10 @@ async function reverseCorrugation(req, session, run, reason) {
     if (input.sourceType === 'tukde') {
       await restorePaperSource(req, session, { tukdeId: input.tukdeId, tukdeCode: input.tukdeCode || input.reelCode }, 'tukde', n(input.weightConsumedKg), run.runNumber, reason);
     } else {
-      await restorePaperSource(req, session, { reelId: input.reelId, reelCode: input.reelCode }, 'reel', n(input.weightConsumedKg), run.runNumber, reason);
+      await restoreTransferredReelSource(
+        req, session, { reelId: input.reelId, reelCode: input.reelCode, weightConsumedKg: n(input.weightConsumedKg) },
+        run, reason
+      );
     }
   }
   await restoreRawMaterials(req, session, run.rawMaterialConsumptions || [], run.runNumber, reason);
