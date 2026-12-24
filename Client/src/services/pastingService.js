@@ -1,6 +1,7 @@
 import axiosClient from '../api/axiosClient';
 export const pastingService = {
   async getFacingMaterial() { const { data } = await axiosClient.get('/pasting/facing-material'); return data.batches || []; },
+  async getAvailableTwoPlySheets() { const { data } = await axiosClient.get('/pasting/two-ply-sheets'); return data.sheets || []; },
   async receiveFacingMaterial(payload) { const { data } = await axiosClient.post('/pasting/facing-material', payload); return data.batch; },
   async updateFacingMaterial(id, payload) { const { data } = await axiosClient.patch('/pasting/facing-material/' + id, payload); return data.batch; },
   async reverseFacingMaterial(id, reason) { const { data } = await axiosClient.delete('/pasting/facing-material/' + id, { data: { reason } }); return data; },

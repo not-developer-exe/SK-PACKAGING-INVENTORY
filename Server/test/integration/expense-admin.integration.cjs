@@ -1151,6 +1151,13 @@ test('reel-to-sheet batches can be printed and consumed by in-house pasting', as
     costingStatus: 'available',
     status: 'available'
   });
+  const pastingTwoPlyStock = await api('/api/pasting/two-ply-sheets');
+  assert.equal(pastingTwoPlyStock.status, 200);
+  assert.ok(pastingTwoPlyStock.data.sheets.some(sheet => String(sheet._id) === String(twoPlySheet._id)));
+  const rotarySheetStock = await api('/api/conversion/sheets');
+  assert.equal(rotarySheetStock.status, 200);
+  assert.ok(!rotarySheetStock.data.sheets.some(sheet => String(sheet._id) === String(twoPlySheet._id)));
+
   const pastingResponse = await api('/api/pasting/runs', {
     method: 'POST',
     body: {
@@ -1205,6 +1212,94 @@ test('reel-to-sheet batches can be printed and consumed by in-house pasting', as
   assert.equal((await CutSheetBatch.findById(cutBatch._id)).status, 'reversed');
 });
 
+
+test('reel-to-sheet cutting calculates paper weight from GSM and transfers small reel remnants to Tukde', async () => {
+  const reel = await ReelUnit.create({
+    reelCode: 'CUT-GSM-REEL-001',
+    reelWidthInches: 48,
+    bf: 18,
+    gsm: 180,
+    quality: 'Natural',
+    originalWeightKg: 500,
+    remainingWeightKg: 500,
+    ratePerKg: 40,
+    landedRatePerKg: 44,
+    weightSource: 'verified',
+    status: 'available'
+  });
+
+  const cutting = await api('/api/reel-cutting', {
+    method: 'POST',
+    body: {
+      cutDate: '2026-10-20',
+      lengthInches: 25,
+      widthInches: 40,
+      sheetCount: 1000,
+      recoverableWasteKg: 10,
+      inputs: [{ sourceType: 'reel', reelId: String(reel._id) }]
+    }
+  });
+  assert.equal(cutting.status, 201);
+  const cutBatch = await CutSheetBatch.findById(cutting.data.batch._id);
+  assert.equal(cutBatch.weightCalculationMethod, 'sheet_area_gsm');
+  assert.equal(Number(cutBatch.totalWeightKg.toString()), 116.1288);
+  assert.equal(Number(cutBatch.recoverableWasteKg.toString()), 10);
+  assert.equal(Number(cutBatch.processLossKg.toString()), 0);
+  assert.equal(Number(cutBatch.sourceReels[0].weightConsumedKg.toString()), 126.1288);
+  assert.equal(Number(cutBatch.sourceReels[0].sheetWeightKg.toString()), 116.1288);
+  assert.equal(Number(cutBatch.sourceReels[0].recoverableWasteKg.toString()), 10);
+  const refreshedReel = await ReelUnit.findById(reel._id);
+  assert.equal(refreshedReel.status, 'partial');
+  assert.equal(Number(refreshedReel.remainingWeightKg.toString()), 373.8712);
+
+  const lowBalanceReel = await ReelUnit.create({
+    reelCode: 'CUT-GSM-REEL-002',
+    reelWidthInches: 48,
+    bf: 18,
+    gsm: 180,
+    quality: 'Natural',
+    originalWeightKg: 200,
+    remainingWeightKg: 200,
+    ratePerKg: 40,
+    landedRatePerKg: 44,
+    weightSource: 'verified',
+    status: 'available'
+  });
+  const lowBalanceCutting = await api('/api/reel-cutting', {
+    method: 'POST',
+    body: {
+      cutDate: '2026-10-20',
+      lengthInches: 25,
+      widthInches: 40,
+      sheetCount: 1,
+      inputs: [{ sourceType: 'reel', reelId: String(lowBalanceReel._id) }]
+    }
+  });
+  assert.equal(lowBalanceCutting.status, 201);
+  const lowBatch = await CutSheetBatch.findById(lowBalanceCutting.data.batch._id);
+  assert.equal(lowBatch.weightCalculationMethod, 'sheet_area_gsm');
+  const transferredReel = await ReelUnit.findById(lowBalanceReel._id);
+  assert.equal(transferredReel.status, 'transferred_to_tukde');
+  assert.equal(Number(transferredReel.remainingWeightKg.toString()), 0);
+  const transferredTukde = await TukdeUnit.findOne({
+    sourceReelId: lowBalanceReel._id,
+    transferCutSheetBatchId: lowBatch._id
+  });
+  assert.ok(transferredTukde);
+  assert.equal(transferredTukde.status, 'available');
+  assert.ok(Math.abs(Number(transferredTukde.remainingWeightKg.toString()) - 199.883871) < 0.000001);
+
+  const reversal = await api('/api/factory-jobs/cutting/' + lowBatch._id, {
+    method: 'DELETE',
+    body: { reason: 'Testing the cut-sheet reel-to-Tukde stock reversal.' }
+  });
+  assert.equal(reversal.status, 200);
+  assert.equal((await CutSheetBatch.findById(lowBatch._id)).status, 'reversed');
+  assert.equal((await TukdeUnit.findById(transferredTukde._id)).status, 'superseded');
+  const restoredReel = await ReelUnit.findById(lowBalanceReel._id);
+  assert.equal(restoredReel.status, 'available');
+  assert.equal(Number(restoredReel.remainingWeightKg.toString()), 200);
+});
 
 test('factory jobs support audited edits and guarded stage reversals', async () => {
   const sheet = await CorrugatedSheet.create({

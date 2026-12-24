@@ -229,6 +229,67 @@ async function requiredMovement(req, session, referenceId, notes) {
   return movement;
 }
 
+async function restoreTransferredCuttingReelSource(req, session, source, batch, reason) {
+  const reel = await ReelUnit.findOne({ _id: source.reelId, ...companyFilter(req) }).session(session);
+  if (!reel) throw fail('The source reel ' + (source.reelCode || source.reelId) + ' no longer exists.');
+
+  const transfer = await TukdeUnit.findOne({
+    _id: source.transferredTukdeId,
+    ...companyFilter(req),
+    sourceType: 'reel_transfer',
+    sourceReelId: reel._id,
+    transferCutSheetBatchId: batch._id
+  }).session(session);
+  if (!transfer) {
+    if (reel.status === 'transferred_to_tukde') {
+      throw fail('Reel ' + reel.reelCode + ' is marked as transferred to Tukde, but its cut-sheet transfer record is missing. Reconcile this stock before reversing ' + batch.batchNumber + '.');
+    }
+    await restorePaperSource(req, session, source, 'reel', n(source.weightConsumedKg), batch.batchNumber, reason);
+    return;
+  }
+
+  const transferredWeight = n(transfer.originalWeightKg);
+  if (transfer.status !== 'available' ||
+      Math.abs(n(transfer.remainingWeightKg) - transferredWeight) > 0.001) {
+    throw fail('Tukde ' + transfer.tukdeCode + ' created from Reel ' + reel.reelCode +
+      ' has already been used or changed. Resolve that Tukde before reversing ' + batch.batchNumber + '.');
+  }
+
+  const restoreWeight = n(source.weightConsumedKg) + transferredWeight;
+  const nextReelWeight = Number((n(reel.remainingWeightKg) + restoreWeight).toFixed(6));
+  const originalReelWeight = n(reel.originalWeightKg);
+  if (!Number.isFinite(restoreWeight) || restoreWeight <= 0 || nextReelWeight > originalReelWeight + 0.001) {
+    throw fail('Restoring Reel ' + reel.reelCode + ' and its transferred Tukde would exceed its original weight. Reconcile this stock first.');
+  }
+
+  transfer.remainingWeightKg = dec(0);
+  transfer.status = 'superseded';
+  transfer.supersededAt = new Date();
+  transfer.supersededReason = ('Reversed with ' + batch.batchNumber + '. Reason: ' + reason).slice(0, 500);
+  transfer.supersededByBatchReference = 'REV-' + batch.batchNumber;
+  await transfer.save({ session });
+  await logAdjustment(req, session, {
+    referenceId: transfer._id, referenceModel: 'TukdeUnit', itemType: 'tukde',
+    quantityChange: -1, weightChangeKg: -transferredWeight,
+    summary: 'Tukde ' + transfer.tukdeCode + ' transfer reversed',
+    notes: 'Removed unused Tukde created from Reel ' + reel.reelCode +
+      ' while reversing ' + batch.batchNumber + '. Reason: ' + reason
+  });
+
+  const priorStatus = reel.status;
+  reel.remainingWeightKg = dec(nextReelWeight);
+  reel.status = nextReelWeight >= originalReelWeight - 0.001 ? 'available' : 'partial';
+  await reel.save({ session });
+  await logAdjustment(req, session, {
+    referenceId: reel._id, referenceModel: 'ReelUnit', itemType: 'reel',
+    quantityChange: priorStatus === 'transferred_to_tukde' ? 1 : 0,
+    weightChangeKg: restoreWeight,
+    summary: 'Reel ' + reel.reelCode + ' and transferred Tukde restored',
+    notes: 'Restored reel cutting consumption and reversed Tukde transfer from ' +
+      batch.batchNumber + '. Reason: ' + reason
+  });
+}
+
 async function reverseCutting(req, session, batch, reason) {
   if (batch.status === 'reversed') throw fail('This cut-sheet batch has already been reversed.');
   if (Number(batch.remainingSheets) !== Number(batch.sheetCount) ||
@@ -239,8 +300,16 @@ async function reverseCutting(req, session, batch, reason) {
     sourceCutSheetBatchId: batch._id, status: { $ne: 'voided' }, ...companyFilter(req)
   }).session(session);
   if (downstream) throw fail('Printing batch ' + downstream.batchNumber + ' depends on this cut-sheet batch. Reverse that Printing job first.');
-  for (const source of batch.sourceReels || []) await restorePaperSource(req, session, source, 'reel', n(source.weightConsumedKg), batch.batchNumber, reason);
-  for (const source of batch.sourceTukde || []) await restorePaperSource(req, session, source, 'tukde', n(source.weightConsumedKg), batch.batchNumber, reason);
+  for (const source of batch.sourceReels || []) {
+    if (source.transferredTukdeId) {
+      await restoreTransferredCuttingReelSource(req, session, source, batch, reason);
+    } else {
+      await restorePaperSource(req, session, source, 'reel', n(source.weightConsumedKg), batch.batchNumber, reason);
+    }
+  }
+  for (const source of batch.sourceTukde || []) {
+    await restorePaperSource(req, session, source, 'tukde', n(source.weightConsumedKg), batch.batchNumber, reason);
+  }
   const outputWeight = n(batch.totalWeightKg);
   batch.remainingSheets = 0;
   batch.remainingWeightKg = dec(0);
