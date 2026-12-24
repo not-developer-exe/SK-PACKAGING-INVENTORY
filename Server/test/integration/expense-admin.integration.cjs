@@ -728,8 +728,8 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
   assert.equal(finishedBox.quantityProduced, 1000);
   assert.equal(finishedBox.quantityAvailable, 1000);
   assert.equal(finishedBox.costingStatus, 'available');
-  // The exact sheet weight allocation produces 1,400.01 at currency precision.
-  assert.equal(finishedBox.materialCost, 496.22);
+  // Calculated 2-ply paper weight flows through pasting and finished-goods costing.
+  assert.equal(finishedBox.materialCost, 496.23);
   assert.equal(finishedBox.costPerBox, 0.5);
 
   const remainingSheet = await CorrugatedSheet.findById(pastedSheet._id);
