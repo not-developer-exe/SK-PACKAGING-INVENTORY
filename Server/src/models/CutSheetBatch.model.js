@@ -10,6 +10,7 @@ const cutSheetBatchSchema = new mongoose.Schema({
   sheetCount: { type: Number, required: true, min: 1 },
   remainingSheets: { type: Number, required: true, min: 0 },
   totalWeightKg: { type: mongoose.Schema.Types.Decimal128, required: true },
+  weightCalculationMethod: { type: String, enum: ['manual_legacy', 'sheet_area_gsm'], default: 'manual_legacy' },
   remainingWeightKg: { type: mongoose.Schema.Types.Decimal128, required: true },
   totalMaterialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   unitCostPerKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
@@ -19,13 +20,22 @@ const cutSheetBatchSchema = new mongoose.Schema({
     reelId: { type: mongoose.Schema.Types.ObjectId, ref: 'ReelUnit', required: true },
     reelCode: { type: String, required: true },
     weightConsumedKg: { type: mongoose.Schema.Types.Decimal128, required: true },
+    sheetWeightKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
+    recoverableWasteKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
+    gsm: { type: Number, default: null },
     landedRatePerKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
-    materialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 }
+    materialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 },
+    transferredTukdeId: { type: mongoose.Schema.Types.ObjectId, ref: 'TukdeUnit', default: null },
+    transferredTukdeCode: { type: String, default: '' },
+    transferredWeightKg: { type: mongoose.Schema.Types.Decimal128, default: 0 }
   }],
   sourceTukde: [{
     tukdeId: { type: mongoose.Schema.Types.ObjectId, ref: 'TukdeUnit', required: true },
     tukdeCode: { type: String, required: true },
     weightConsumedKg: { type: mongoose.Schema.Types.Decimal128, required: true },
+    sheetWeightKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
+    recoverableWasteKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
+    gsm: { type: Number, default: null },
     ratePerKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
     materialCost: { type: mongoose.Schema.Types.Decimal128, default: 0 }
   }],
