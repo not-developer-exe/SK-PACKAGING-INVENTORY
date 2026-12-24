@@ -16,6 +16,7 @@ const writeAuditLog = require('../../src/utils/writeAuditLog');
 const Invoice = require('../../src/models/Invoice.model');
 const Dispatch = require('../../src/models/Dispatch.model');
 const ReelUnit = require('../../src/models/ReelUnit.model');
+const TukdeUnit = require('../../src/models/TukdeUnit.model');
 const ProductionRun = require('../../src/models/ProductionRun.model');
 const CorrugatedSheet = require('../../src/models/CorrugatedSheet.model');
 const CutSheetBatch = require('../../src/models/CutSheetBatch.model');
@@ -621,8 +622,18 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
   assert.equal(run.machineName, 'Corrugation Line 1');
   assert.equal(run.wasteBreakdown.length, 0);
   assert.equal(Number(run.processLossKg.toString()), 0);
-  assert.equal(Number((await ReelUnit.findById(productionReel._id)).remainingWeightKg.toString()), 42.196145);
-  assert.equal(Number((await ReelUnit.findById(fluteReel._id)).remainingWeightKg.toString()), 39.966472);
+  const plainTransferred = await TukdeUnit.findOne({ sourceReelId: productionReel._id, transferProductionRunId: run._id });
+  const fluteTransferred = await TukdeUnit.findOne({ sourceReelId: fluteReel._id, transferProductionRunId: run._id });
+  assert.ok(plainTransferred);
+  assert.ok(fluteTransferred);
+  assert.equal(plainTransferred.status, 'available');
+  assert.equal(fluteTransferred.status, 'available');
+  assert.equal(Number(plainTransferred.remainingWeightKg.toString()), 42.196145);
+  assert.equal(Number(fluteTransferred.remainingWeightKg.toString()), 39.966472);
+  assert.equal((await ReelUnit.findById(productionReel._id)).status, 'transferred_to_tukde');
+  assert.equal((await ReelUnit.findById(fluteReel._id)).status, 'transferred_to_tukde');
+  assert.equal(Number((await ReelUnit.findById(productionReel._id)).remainingWeightKg.toString()), 0);
+  assert.equal(Number((await ReelUnit.findById(fluteReel._id)).remainingWeightKg.toString()), 0);
 
   const outputSheets = await CorrugatedSheet.find({ productionRunId: run._id }).sort({ ply: 1 });
   assert.equal(outputSheets.length, 1);
