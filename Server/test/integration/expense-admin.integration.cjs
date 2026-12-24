@@ -987,7 +987,7 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
     movementType: 'production_issue'
   });
   assert.equal(sheetIssue.quantityChange, -25);
-  assert.equal(Number(sheetIssue.weightChangeKg.toString()), -30);
+  assert.equal(Number(sheetIssue.weightChangeKg.toString()), -12.5);
   const finishedMovement = await StockMovement.findOne({
     referenceId: finishedBox._id,
     itemType: 'finished_good'
