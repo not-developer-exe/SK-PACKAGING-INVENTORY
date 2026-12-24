@@ -994,33 +994,56 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
   });
   assert.equal(finishedMovement.quantityChange, 1000);
 
-  const tinyResidualReel = await ReelUnit.create({
+  const residualReel = await ReelUnit.create({
     reelCode: 'PHASE2-REEL-003', reelWidthInches: 24, bf: 18, gsm: 120, quality: 'Natural',
-    originalWeightKg: 100, remainingWeightKg: 100, ratePerKg: 10, landedRatePerKg: 10, status: 'available'
+    originalWeightKg: 300, remainingWeightKg: 300, ratePerKg: 10, landedRatePerKg: 10, status: 'available'
   });
-  const tinyFluteReel = await ReelUnit.create({
+  const nearEmptyFluteReel = await ReelUnit.create({
     reelCode: 'PHASE2-REEL-004', reelWidthInches: 24, bf: 18, gsm: 100, quality: 'Natural',
     originalWeightKg: 1, remainingWeightKg: 1, ratePerKg: 10, landedRatePerKg: 10, status: 'available'
   });
-  const tinyResidualRun = await api('/api/production', {
+  const calculatedResidualRun = await api('/api/production', {
     method: 'POST',
     body: {
       shift: 'Night',
-      operatorName: 'Residual Stock Test',
+      operatorName: 'Calculated Residual Test',
       runDate: '2026-10-20',
       inputReels: [
-        { reelId: String(tinyResidualReel._id), reelRole: 'plain_surface', requestedWidthInches: 24, weightConsumedKg: 99.9995 },
-        { reelId: String(tinyFluteReel._id), reelRole: 'flute', requestedWidthInches: 24, weightConsumedKg: 0.0005 }
+        { reelId: String(residualReel._id), reelRole: 'plain_surface' },
+        { reelId: String(nearEmptyFluteReel._id), reelRole: 'flute' }
       ],
-      outputSheets: [{ ply: 2, lengthInches: 24, widthInches: 18, sheetCount: 10, totalWeightKg: 99.8 }],
-      recoverableWasteKg: 0.2,
-      wasteBreakdown: [{ category: 'edge_trim', weightKg: 0.2 }]
+      outputSheets: [{ ply: 2, lengthInches: 24, widthInches: 18, sheetCount: 10 }]
     }
   });
-  assert.equal(tinyResidualRun.status, 201);
-  const residual = await ReelUnit.findById(tinyResidualReel._id);
+  assert.equal(calculatedResidualRun.status, 201);
+  const residual = await ReelUnit.findById(residualReel._id);
   assert.equal(residual.status, 'partial');
-  assert.ok(Math.abs(Number(residual.remainingWeightKg.toString()) - 0.0005) < 1e-9);
+  assert.equal(Number(residual.remainingWeightKg.toString()), 299.665549);
+  const transferredFluteReel = await ReelUnit.findById(nearEmptyFluteReel._id);
+  assert.equal(transferredFluteReel.status, 'transferred_to_tukde');
+  assert.equal(Number(transferredFluteReel.remainingWeightKg.toString()), 0);
+  const residualProductionRun = await ProductionRun.findOne({ runNumber: calculatedResidualRun.data.runNumber });
+  const linkedResidualTukde = await TukdeUnit.findOne({
+    sourceReelId: nearEmptyFluteReel._id,
+    transferProductionRunId: residualProductionRun._id
+  });
+  assert.ok(linkedResidualTukde);
+  assert.equal(linkedResidualTukde.status, 'available');
+  assert.equal(Number(linkedResidualTukde.remainingWeightKg.toString()), 0.581936);
+
+  const physicallyEmptyReel = await ReelUnit.create({
+    reelCode: 'PHASE2-REEL-005', reelWidthInches: 24, bf: 18, gsm: 120, quality: 'Natural',
+    originalWeightKg: 75, remainingWeightKg: 75, ratePerKg: 10, landedRatePerKg: 10, status: 'available'
+  });
+  const markConsumed = await api('/api/production/reels/' + physicallyEmptyReel._id + '/consume', {
+    method: 'POST',
+    body: { reason: 'Operator confirmed the reel is physically empty.' }
+  });
+  assert.equal(markConsumed.status, 200);
+  const consumedReel = await ReelUnit.findById(physicallyEmptyReel._id);
+  assert.equal(consumedReel.status, 'consumed');
+  assert.equal(Number(consumedReel.remainingWeightKg.toString()), 0);
+  assert.equal(markConsumed.data.remainingWeightWrittenOffKg, 75);
 
   const fifoSheets = await api('/api/conversion/sheets');
   assert.equal(fifoSheets.status, 200);
