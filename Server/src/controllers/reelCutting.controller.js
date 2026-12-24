@@ -240,7 +240,7 @@ exports.recordCutting = async (req, res) => {
           referenceModel: 'ReelUnit',
           itemType: 'reel',
           specificationSummary: 'Reel ' + source.reelCode + ' → ' + lengthInches + '×' + widthInches + ' inch cut sheets | ' + batchNumber,
-          quantityChange: fullyConsumed || becomesTukde ? -1 : 0,
+          quantityChange: fullyConsumed ? -1 : 0,
           weightChangeKg: dec(-consumedWeight),
           notes: 'Calculated sheet-area consumption from GSM for ' + batchNumber,
           performedBy: req.user?._id
