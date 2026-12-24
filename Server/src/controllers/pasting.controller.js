@@ -204,6 +204,32 @@ exports.reverseFacingMaterial = async (req, res) => {
   } finally { await session.endSession(); }
 };
 
+exports.getAvailableTwoPlySheets = async (req, res) => {
+  try {
+    const sheets = await CorrugatedSheet.find({
+      ...companyFilter(req),
+      status: 'available',
+      ply: 2,
+      sheetCount: { $gt: 0 },
+      totalWeightKg: { $gt: 0 }
+    })
+      .populate('productionRunId', 'runDate runNumber')
+      .sort({ createdAt: 1 })
+      .lean();
+
+    // Use production date so backdated corrugation runs retain FIFO order.
+    sheets.sort((a, b) =>
+      new Date(a.productionRunId?.runDate || a.createdAt).getTime() -
+      new Date(b.productionRunId?.runDate || b.createdAt).getTime() ||
+      new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    );
+    return res.json({ sheets });
+  } catch (error) {
+    console.error('[PASTING] 2-ply stock query failed:', error.message);
+    return res.status(500).json({ message: 'Unable to fetch available 2-ply stock for Pasting.' });
+  }
+};
+
 exports.recordPasting = async (req, res) => {
   const { runDate, operatorName, machineName = '', sourceSheetId, facingBatchId, printedSheetBatchId, sheetsConsumed, facingSheetsConsumed, outputSheetCount, outputWeightKg, adhesiveWeightKg = 0, wasteWeightKg = 0, rawMaterialConsumptions = [], notes = '' } = req.body || {};
   const date = Number.isInteger(new Date(runDate + 'T00:00:00+05:30').getTime()) ? new Date(runDate + 'T00:00:00+05:30') : null;
@@ -219,11 +245,11 @@ exports.recordPasting = async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
   try {
-    const source = await CorrugatedSheet.findById(sourceSheetId).session(session);
+    const source = await CorrugatedSheet.findOne({ _id: sourceSheetId, ...companyFilter(req) }).session(session);
     const usingPrintedSheets = mongoose.isValidObjectId(printedSheetBatchId);
     const facing = usingPrintedSheets
-      ? await PrintedSheetBatch.findById(printedSheetBatchId).session(session)
-      : await FacingMaterialBatch.findById(facingBatchId).session(session);
+      ? await PrintedSheetBatch.findOne({ _id: printedSheetBatchId, ...companyFilter(req) }).session(session)
+      : await FacingMaterialBatch.findOne({ _id: facingBatchId, ...companyFilter(req) }).session(session);
     if (!source || source.status !== 'available' || source.ply !== 2 || source.sheetCount < used) {
       const e = new Error('Selected 2-ply batch is unavailable or has insufficient sheets.'); e.statusCode = 409; throw e;
     }
