@@ -730,7 +730,7 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
   assert.equal(finishedBox.costingStatus, 'available');
   // Calculated 2-ply paper weight flows through pasting and finished-goods costing.
   assert.equal(finishedBox.materialCost, 496.23);
-  assert.equal(finishedBox.costPerBox, 0.5);
+  assert.equal(finishedBox.costPerBox, 0.4962);
 
   const remainingSheet = await CorrugatedSheet.findById(pastedSheet._id);
   assert.equal(remainingSheet.sheetCount, 25);
