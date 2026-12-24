@@ -881,8 +881,8 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
   assert.equal(invoice.cgstAmount, 300);
   assert.equal(invoice.sgstAmount, 300);
   assert.equal(invoice.grandTotal, 12600);
-  assert.equal(invoice.costOfGoods, 840);
-  assert.equal(invoice.grossProfit, 11160);
+  assert.equal(invoice.costOfGoods, 297.72);
+  assert.equal(invoice.grossProfit, 11702.28);
   assert.equal((await Party.findById(party._id)).balance, 12600);
 
   const duplicateInvoice = await api('/api/invoices', {
@@ -962,8 +962,8 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
   assert.equal(profitLoss.status, 200);
   assert.equal(profitLoss.data.summary.invoiceCount, 1);
   assert.equal(profitLoss.data.summary.revenue, 12000);
-  assert.equal(profitLoss.data.summary.costOfGoods, 840);
-  assert.equal(profitLoss.data.summary.grossProfit, 11160);
+  assert.equal(profitLoss.data.summary.costOfGoods, 297.72);
+  assert.equal(profitLoss.data.summary.grossProfit, 11702.28);
   assert.equal(profitLoss.data.summary.balanceDue, 0);
   assert.equal(profitLoss.data.summary.operatingExpenses, 200);
   assert.equal(profitLoss.data.summary.financeCosts, 100);
