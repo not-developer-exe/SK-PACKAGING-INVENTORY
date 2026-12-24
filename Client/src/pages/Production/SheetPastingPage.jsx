@@ -88,8 +88,8 @@ export default function SheetPastingPage() {
   selectClassName={field}
   options={sheets.map(s => ({
     value: s._id,
-    label: (s.batchNumber || '2-ply batch') + ' · ' + s.lengthInches + ' × ' + s.widthInches + ' in · ' + s.sheetCount + ' sheets · ' + kg(s.totalWeightKg).toFixed(2) + ' kg',
-    searchText: [s.batchNumber, s.lengthInches, s.widthInches, s.sheetCount, kg(s.totalWeightKg)].join(' ')
+    label: (s.productionRunId?.runNumber || s.batchNumber || '2-ply batch') + ' · ' + s.lengthInches + ' × ' + s.widthInches + ' in · ' + s.sheetCount + ' sheets · ' + kg(s.totalWeightKg).toFixed(2) + ' kg',
+    searchText: [s.productionRunId?.runNumber, s.batchNumber, s.lengthInches, s.widthInches, s.sheetCount, kg(s.totalWeightKg)].join(' ')
   }))}
 />{!sheets.length && <p className="mt-1 text-xs text-amber-700">No available 2-ply stock was returned. Refresh after recording a Corrugation run and confirm its output batch is still available.</p>}</div>
       <div><label className={label}>2-ply sheets consumed *</label><input className={field} type="number" min="1" step="1" required value={form.sheetsConsumed} onChange={e=>setForm({...form,sheetsConsumed:e.target.value})}/></div>
