@@ -53,9 +53,7 @@ export default function ProductionPage() {
       ]);
       setAvailableReels(reels);
       setAvailableTukdes(issueOptions.data.tukdes || []);
-      setInputReels(current => current.map(line => !line.reelId
-        ? { ...line, sourceType: (issueOptions.data.tukdes || []).length ? 'tukde' : 'reel' }
-        : line));
+
       setProductionRuns(runs);
     } catch (err) {
       console.error('Error fetching reels:', err);
@@ -70,9 +68,12 @@ export default function ProductionPage() {
   }), [inputReels, availableReels, availableTukdes, outputSheets, fluteProfile]);
   const totalInputWeight = paperCalculation.valid ? paperCalculation.totalInputWeightKg : 0;
   const totalOutputWeight = paperCalculation.valid ? paperCalculation.totalOutputWeightKg : 0;
-  const usageForSource = sourceId => paperCalculation.valid
-    ? paperCalculation.usedSources.find(source => String(source.sourceId) === String(sourceId))?.weightConsumedKg || 0
-    : 0;
+  const calculatedSource = sourceId => paperCalculation.valid
+    ? paperCalculation.usedSources.find(source => String(source.sourceId) === String(sourceId))
+    : null;
+  const usageForSource = sourceId => calculatedSource(sourceId)?.weightConsumedKg || 0;
+  const remainingAfterSource = (sourceId, currentWeight) =>
+    calculatedSource(sourceId)?.remainingWeightKg ?? currentWeight;
   const selectedConsumedReel = availableReels.find(reel => String(reel._id) === String(consumedReelId));
   
   const handleSubmit = async (e) => {
@@ -116,8 +117,8 @@ export default function ProductionPage() {
       setMachineName('');
       setFluteProfile('narrow');
       setInputReels([
-        { reelRole: 'plain_surface', sourceType: availableTukdes.length ? 'tukde' : 'reel', reelId: '' },
-        { reelRole: 'flute', sourceType: availableTukdes.length ? 'tukde' : 'reel', reelId: '' }
+        { reelRole: 'plain_surface', sourceType: 'reel', reelId: '' },
+        { reelRole: 'flute', sourceType: 'reel', reelId: '' }
       ]);
       setOutputSheets([{ ply: 2, lengthInches: '', widthInches: '', sheetCount: '' }]);
       fetchReels(); // Refresh physical reels drop-down
@@ -252,10 +253,25 @@ export default function ProductionPage() {
                       </div>
                     </div>
                     {selected && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs">
-                        <span className="text-amber-900">{selected.gsm} GSM · {selected.bf} BF · {remaining.toFixed(2)} kg available</span>
-                        {paperCalculation.valid && calculatedUse > 0 &&
-                          <span className="font-semibold tabular-nums text-amber-900">Calculated use: {calculatedUse.toFixed(2)} kg</span>}
+                      <div className="space-y-2 rounded-lg bg-amber-50 px-3 py-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-amber-900">{selected.gsm} GSM · {selected.bf} BF · {remaining.toFixed(2)} kg available</span>
+                          {paperCalculation.valid && calculatedUse > 0 &&
+                            <span className="font-semibold tabular-nums text-amber-900">Calculated use: {calculatedUse.toFixed(2)} kg</span>}
+                        </div>
+                        {paperCalculation.valid && calculatedUse > 0 && (() => {
+                          const remainingAfter = remainingAfterSource(input.reelId, remaining);
+                          return (
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 pt-2">
+                              <span className="text-slate-600">Balance after this run: {remainingAfter.toFixed(2)} kg</span>
+                              {remainingAfter <= 0.000001
+                                ? <span className="font-semibold text-rose-700">Fully consumed</span>
+                                : remainingAfter <= 200
+                                  ? <span className="font-semibold text-amber-800">Moves to Tukde</span>
+                                  : <span className="font-semibold text-emerald-700">Remains in Reel Stock</span>}
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
                   </div>
