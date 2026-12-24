@@ -117,11 +117,14 @@ function calculateProductionPaperWeights({ inputSources, outputSheets, fluteTake
   const plainPaperWeightKg = roundKg(outputs.reduce((sum, output) => sum + output.plainPaperWeightKg, 0));
   const flutePaperWeightKg = roundKg(outputs.reduce((sum, output) => sum + output.flutePaperWeightKg, 0));
   const totalPaperWeightKg = roundKg(outputs.reduce((sum, output) => sum + output.totalWeightKg, 0));
-  const totalInputWeightKg = roundKg(consumedInputs.reduce((sum, input) => sum + input.weightConsumedKg, 0));
+  const allocatedInputWeightKg = roundKg(consumedInputs.reduce((sum, input) => sum + input.weightConsumedKg, 0));
 
-  if (Math.abs(totalInputWeightKg - totalPaperWeightKg) > 0.002) {
+  if (Math.abs(allocatedInputWeightKg - totalPaperWeightKg) > 0.002) {
     throw new Error('Calculated input and output paper weights do not reconcile. Please review the output quantities.');
   }
+  // Both sides are theoretical paper mass. Use output mass as the canonical
+  // run total to avoid sub-gram floating-point differences in stock balance.
+  const totalInputWeightKg = totalPaperWeightKg;
 
   return {
     outputs,
