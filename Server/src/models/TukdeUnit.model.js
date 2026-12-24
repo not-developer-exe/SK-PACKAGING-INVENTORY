@@ -13,6 +13,7 @@ const tukdeUnitSchema = new mongoose.Schema({
   sourceType: { type: String, enum: ['opening_balance', 'inward', 'reel_transfer'], default: 'opening_balance' },
   sourceReelId: { type: mongoose.Schema.Types.ObjectId, ref: 'ReelUnit', default: null },
   transferProductionRunId: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductionRun', default: null },
+  transferCutSheetBatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'CutSheetBatch', default: null },
   openingImportId: { type: mongoose.Schema.Types.ObjectId, ref: 'TukdeOpeningImport', default: null },
   sourceGroup: { type: String, trim: true, required: true },
   sourceWorkbook: { type: String, trim: true },
@@ -62,6 +63,7 @@ tukdeUnitSchema.pre('validate', function validateTukdeSpecification() {
 tukdeUnitSchema.index({ companyKey: 1, status: 1, tukdeType: 1, quality: 1 });
 tukdeUnitSchema.index({ companyKey: 1, bf: 1, gsm: 1, widthInches: 1 });
 tukdeUnitSchema.index({ companyKey: 1, sourceReelId: 1, transferProductionRunId: 1 });
+tukdeUnitSchema.index({ companyKey: 1, sourceReelId: 1, transferCutSheetBatchId: 1 });
 tukdeUnitSchema.plugin(companyScopePlugin);
 
 module.exports = mongoose.models.TukdeUnit || mongoose.model('TukdeUnit', tukdeUnitSchema);
