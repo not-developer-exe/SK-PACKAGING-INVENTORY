@@ -602,29 +602,36 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
       shift: 'Day', operatorName: 'Phase 2 Integration', machineName: 'Corrugation Line 1',
       runDate: '2026-10-15',
       inputReels: [
-        { reelId: String(productionReel._id), reelRole: 'plain_surface', requestedWidthInches: 36, weightConsumedKg: 50 },
-        { reelId: String(fluteReel._id), reelRole: 'flute', requestedWidthInches: 36, weightConsumedKg: 50 }
+        { reelId: String(productionReel._id), reelRole: 'plain_surface' },
+        { reelId: String(fluteReel._id), reelRole: 'flute' }
       ],
-      outputSheets: [{ ply: 2, lengthInches: 36, widthInches: 24, sheetCount: 100, totalWeightKg: 90 }],
-      recoverableWasteKg: 5,
-      wasteBreakdown: [{ category: 'edge_trim', weightKg: 3 }, { category: 'setup_waste', weightKg: 2 }]
+      outputSheets: [{ ply: 2, lengthInches: 36, widthInches: 24, sheetCount: 100 }]
     }
   });
   assert.equal(production.status, 201);
   const run = await ProductionRun.findOne({ runNumber: production.data.runNumber });
-  assert.equal(Number(run.totalInputWeightKg.toString()), 100);
-  assert.equal(Number(run.totalOutputWeightKg.toString()), 90);
-  assert.equal(Number(run.totalMaterialCost.toString()), 4400);
-  assert.equal(Number(run.materialCostPerOutputKg.toString()), 48.888889);
-  assert.equal(Number(run.recoverableWasteKg.toString()), 5);
+  assert.equal(Number(run.totalInputWeightKg.toString()), 17.837383);
+  assert.equal(Number(run.totalOutputWeightKg.toString()), 17.837383);
+  assert.equal(Number(run.plainPaperWeightKg.toString()), 7.803855);
+  assert.equal(Number(run.flutePaperWeightKg.toString()), 10.033528);
+  assert.equal(run.paperWeightCalculationMethod, 'sheet_area_gsm');
+  assert.equal(Number(run.totalMaterialCost.toString()), 784.85);
+  assert.equal(Number(run.materialCostPerOutputKg.toString()), 44.000289);
+  assert.equal(Number(run.recoverableWasteKg.toString()), 0);
   assert.equal(run.machineName, 'Corrugation Line 1');
-  assert.equal(run.wasteBreakdown.length, 2);
-  assert.equal(Number(run.processLossKg.toString()), 5);
+  assert.equal(run.wasteBreakdown.length, 0);
+  assert.equal(Number(run.processLossKg.toString()), 0);
+  assert.equal(Number((await ReelUnit.findById(productionReel._id)).remainingWeightKg.toString()), 42.196145);
+  assert.equal(Number((await ReelUnit.findById(fluteReel._id)).remainingWeightKg.toString()), 39.966472);
 
   const outputSheets = await CorrugatedSheet.find({ productionRunId: run._id }).sort({ ply: 1 });
   assert.equal(outputSheets.length, 1);
   assert.equal(outputSheets[0].ply, 2);
-  assert.equal(Number(outputSheets[0].unitCostPerKg.toString()), 48.888889);
+  assert.equal(Number(outputSheets[0].totalWeightKg.toString()), 17.837383);
+  assert.equal(Number(outputSheets[0].plainPaperWeightKg.toString()), 7.803855);
+  assert.equal(Number(outputSheets[0].flutePaperWeightKg.toString()), 10.033528);
+  assert.equal(outputSheets[0].weightCalculationMethod, 'sheet_area_gsm');
+  assert.equal(Number(outputSheets[0].unitCostPerKg.toString()), 44.000289);
 
   const facingResponse = await api('/api/pasting/facing-material', {
     method: 'POST',
@@ -711,8 +718,8 @@ test('reel-to-sheet costing and sheet-to-box conversion preserve mass, cost and 
   assert.equal(finishedBox.quantityAvailable, 1000);
   assert.equal(finishedBox.costingStatus, 'available');
   // The exact sheet weight allocation produces 1,400.01 at currency precision.
-  assert.equal(finishedBox.materialCost, 1400.01);
-  assert.equal(finishedBox.costPerBox, 1.4);
+  assert.equal(finishedBox.materialCost, 496.22);
+  assert.equal(finishedBox.costPerBox, 0.5);
 
   const remainingSheet = await CorrugatedSheet.findById(pastedSheet._id);
   assert.equal(remainingSheet.sheetCount, 25);
