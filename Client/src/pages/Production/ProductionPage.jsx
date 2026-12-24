@@ -129,6 +129,28 @@ export default function ProductionPage() {
     }
   };
 
+  const handleMarkReelConsumed = async event => {
+    event.preventDefault();
+    if (markingConsumed) return;
+    if (!consumedReelId) { setError('Select the reel that is physically empty.'); return; }
+    if (consumedReelReason.trim().length < 4) { setError('Enter a short confirmation note.'); return; }
+    setMarkingConsumed(true);
+    setError('');
+    setSuccess('');
+    try {
+      const result = await productionService.markReelConsumed(consumedReelId, consumedReelReason.trim());
+      setSuccess(result.message + ' ' + result.reelCode + ': ' +
+        Number(result.remainingWeightWrittenOffKg || 0).toFixed(2) + ' kg written off.');
+      setConsumedReelId('');
+      setShowConsumedReelEntry(false);
+      await fetchReels({ from, to });
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to mark this reel fully consumed.');
+    } finally {
+      setMarkingConsumed(false);
+    }
+  };
+
   if (loading) return <div className="flex h-64 items-center justify-center"><Loader2 className="animate-spin text-blue-600" size={32} /></div>;
 
   return (
@@ -169,10 +191,10 @@ export default function ProductionPage() {
           <div className="min-w-0 rounded-2xl border border-amber-200 bg-amber-50/30 p-4 sm:p-5">
             <div className="mb-4 flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
-                <h2 className="text-lg font-semibold text-amber-900">Input Materials</h2>
-                <p className="mt-1 max-w-xl text-xs leading-5 text-amber-800">Choose verified Tukde first; use fresh reels when the offcut is unsuitable or insufficient.</p>
+                <h2 className="text-lg font-semibold text-amber-900">Reel-in</h2>
+                <p className="mt-1 max-w-xl text-xs leading-5 text-amber-800">Select the paper reels or verified Tukde fed into this run. Add multiple reels in the order they enter the corrugator.</p>
               </div>
-              <span className="inline-flex max-w-full shrink-0 rounded-full bg-amber-100/80 px-2.5 py-1 text-[11px] font-semibold leading-4 text-amber-900">Both paper roles required · max 10 lots</span>
+              <span className="inline-flex max-w-full shrink-0 rounded-full bg-amber-100/80 px-2.5 py-1 text-[11px] font-semibold leading-4 text-amber-900">Plain + flute · max 10 inputs</span>
             </div>
             
             <div className="space-y-3">
@@ -365,15 +387,10 @@ export default function ProductionPage() {
 
         {/* Footer Summary & Submit */}
         <div className="flex flex-col sm:flex-row items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex gap-6 mb-4 sm:mb-0">
-            <div className="text-center">
-              <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">Net Input</p>
-              <p className="text-lg font-bold text-amber-600">{totalInputWeight.toFixed(2)} kg</p>
-            </div>
-            <div className="text-center">
-              <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">Net Output</p>
-              <p className="text-lg font-bold text-blue-600">{totalOutputWeight.toFixed(2)} kg</p>
-            </div>
+          <div className="mb-4 sm:mb-0">
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Calculated paper consumption</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-blue-900">{paperCalculation.valid ? totalOutputWeight.toFixed(2) : '—'} kg</p>
+            <p className="text-xs text-slate-500">Plain + flute paper · based on GSM and sheet-out</p>
           </div>
 
           <button type="submit" disabled={submitting} className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:opacity-70">
@@ -384,6 +401,58 @@ export default function ProductionPage() {
         {error && <div className="rounded-xl bg-red-50 p-4 text-sm font-medium text-red-700 border border-red-100">{error}</div>}
         {success && <div className="rounded-xl bg-emerald-50 p-4 text-sm font-medium text-emerald-700 border border-emerald-100">{success}</div>}
       </form>
+      <section className="overflow-hidden rounded-2xl border border-rose-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+          <div className="min-w-0">
+            <h2 className="font-semibold text-slate-900">Consumed Reel Entry</h2>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">
+              Use this separate entry only when a reel is physically empty but the calculated stock balance is still above zero.
+            </p>
+          </div>
+          <button type="button" onClick={() => setShowConsumedReelEntry(value => !value)}
+            className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100">
+            <CheckCircle2 size={16}/>{showConsumedReelEntry ? 'Close entry' : 'Mark consumed reel'}
+          </button>
+        </div>
+        {showConsumedReelEntry && (
+          <form onSubmit={handleMarkReelConsumed} className="grid min-w-0 gap-3 border-t border-rose-100 bg-rose-50/40 p-4 sm:grid-cols-2 sm:p-5">
+            <label className="min-w-0 text-xs font-semibold text-slate-700">
+              Select physically empty reel
+              <select required value={consumedReelId} onChange={event => setConsumedReelId(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal">
+                <option value="">Choose a reel</option>
+                {availableReels.map(reel => {
+                  const balance = Number(reel.remainingWeightKg?.$numberDecimal || reel.remainingWeightKg || 0);
+                  return <option key={reel._id} value={reel._id}>
+                    {reel.reelCode} · {reel.reelWidthInches}" · BF {reel.bf} · {reel.gsm} GSM · {balance.toFixed(2)} kg balance
+                  </option>;
+                })}
+              </select>
+              {selectedConsumedReel && (
+                <span className="mt-1 block font-normal text-slate-500">
+                  Current calculated balance: {Number(selectedConsumedReel.remainingWeightKg?.$numberDecimal || selectedConsumedReel.remainingWeightKg || 0).toFixed(2)} kg
+                </span>
+              )}
+            </label>
+            <label className="min-w-0 text-xs font-semibold text-slate-700">
+              Confirmation note
+              <textarea required minLength={4} maxLength={500} rows={2} value={consumedReelReason}
+                onChange={event => setConsumedReelReason(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal"/>
+            </label>
+            <div className="rounded-lg border border-rose-200 bg-white p-3 text-xs leading-5 text-rose-800 sm:col-span-2">
+              <AlertTriangle size={14} className="mr-1 inline-block"/> This action closes the reel and writes off its entire remaining calculated balance. Confirm only after the physical reel is empty. It does not create a new production run.
+            </div>
+            <div className="flex justify-end sm:col-span-2">
+              <button type="submit" disabled={markingConsumed || !consumedReelId}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-rose-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-50">
+                {markingConsumed ? <Loader2 size={16} className="animate-spin"/> : <CheckCircle2 size={16}/>}
+                {markingConsumed ? 'Saving…' : 'Confirm reel is fully consumed'}
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
       <DateRangeFilter from={from} to={to} onFromChange={setFrom} onToChange={setTo} onApply={() => fetchReels({ from, to })} onReset={() => { setFrom(''); setTo(''); fetchReels({}); }} loading={loading} label="Production date range" />
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-center justify-between">
