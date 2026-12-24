@@ -14,6 +14,9 @@ const corrugatedSheetSchema = new mongoose.Schema({
   // Quantity and Weight
   sheetCount: { type: Number, required: true },
   totalWeightKg: { type: mongoose.Schema.Types.Decimal128, required: true },
+  plainPaperWeightKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
+  flutePaperWeightKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
+  weightCalculationMethod: { type: String, enum: ['manual_legacy', 'sheet_area_gsm'], default: 'manual_legacy' },
   unitCostPerKg: { type: mongoose.Schema.Types.Decimal128, default: 0 },
   costingStatus: { type: String, enum: ['available', 'unavailable'], default: 'unavailable' },
   
