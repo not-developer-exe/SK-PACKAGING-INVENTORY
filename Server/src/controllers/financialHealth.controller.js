@@ -5,6 +5,9 @@ const ScrapSale = require('../models/ScrapSale.model');
 const { buildDateRangeFilter, formatDateOnlyLocal } = require('../utils/dateFilters');
 
 const amount = value => Number(value || 0);
+const companyFilter = req => req.companyKey === 'nsb-industrial-solutions'
+  ? { companyKey: 'nsb-industrial-solutions' }
+  : { $or: [{ companyKey: 'sk-packaging' }, { companyKey: { $exists: false } }] };
 const monthKey = value => {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit' }).formatToParts(new Date(value));
   const get = type => parts.find(part => part.type === type)?.value || '';
@@ -25,10 +28,10 @@ exports.getFinancialHealth = async (req, res) => {
     const toExclusive = new Date(to + 'T00:00:00+05:30');
     toExclusive.setDate(toExclusive.getDate() + 1);
     const [invoices, expenses, parties, scrapSales] = await Promise.all([
-      Invoice.find({ status: { $ne: 'Cancelled' } }).select('invoiceNumber invoiceDate customerId grandTotal balanceDue payments status').populate('customerId', 'name').lean(),
-      Expense.find(expenseDateFilter).select('expenseDate amount category costTreatment paymentMode vendor').lean(),
-      Party.find({}).select('name type balance ledger isActive').lean(),
-      ScrapSale.find(buildDateRangeFilter(from, to, 'saleDate')).select('saleDate totalAmount buyerName').lean()
+      Invoice.find({ status: { $ne: 'Cancelled' }, ...companyFilter(req) }).select('invoiceNumber invoiceDate customerId grandTotal balanceDue payments status').populate('customerId', 'name').lean(),
+      Expense.find({ ...expenseDateFilter, ...companyFilter(req) }).select('expenseDate amount category costTreatment paymentMode vendor').lean(),
+      Party.find(companyFilter(req)).select('name type balance ledger isActive').lean(),
+      ScrapSale.find({ ...buildDateRangeFilter(from, to, 'saleDate'), ...companyFilter(req) }).select('saleDate totalAmount buyerName').lean()
     ]);
 
     const outstanding = invoices.filter(invoice => amount(invoice.balanceDue) > 0.005);
