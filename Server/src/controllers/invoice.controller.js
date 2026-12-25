@@ -425,7 +425,7 @@ exports.createManualInvoice = async (req, res) => {
     await session.withTransaction(async () => {
       const companyKey = currentCompanyKey(req);
       const workspaceKey = currentWorkspaceKey(req);
-      const customer = await Party.findOne({ _id: customerId, companyKey }).session(session);
+      const customer = await Party.findOne({ _id: customerId, ...invoiceBusinessFilter(req) }).session(session);
       if (!customer || customer.isActive === false || !['Customer', 'Both'].includes(customer.type)) {
         throw Object.assign(new Error('Selected customer was not found or is not an active customer.'), { statusCode: 400 });
       }
