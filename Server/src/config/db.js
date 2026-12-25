@@ -32,7 +32,8 @@ const connectDB = async ({ syncAccounts = true } = {}) => {
   if (!topology.setName && topology.msg !== 'isdbgrid') {
     throw new Error('MongoDB replica set or sharded cluster required. Transactions are used for stock, invoices, payments and audit-safe workflows.');
   }
-  console.info(`MongoDB connected: ${conn.connection.host} / ${mongoose.connection.name} (transaction-capable topology)`);
+  const connectionHost = mongoose.connection.host || conn?.connection?.host || 'unknown';
+  console.info(`MongoDB connected: ${connectionHost} / ${mongoose.connection.name} (transaction-capable topology)`);
 
   // Serverless instances only establish/reuse the database connection. Account
   // synchronization is deployment maintenance and should not run on every cold start.
