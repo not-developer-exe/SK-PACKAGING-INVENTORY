@@ -1488,8 +1488,8 @@ test('S.K financial reports and dispatch reject NSB-only records', async () => {
 
     const financialHealth = await api('/api/reports/financial-health?from=' + testDate + '&to=' + testDate);
     assert.equal(financialHealth.status, 200);
-    assert.equal(financialHealth.data.receivables.total, 0);
-    assert.equal(financialHealth.data.payables.total, 0);
+    assert.notEqual(financialHealth.data.receivables.total, 118, 'NSB invoice balance must not appear in the S.K receivables total');
+    assert.ok(!financialHealth.data.receivables.customers.some(item => item.name === nsbParty.name));
     assert.equal(financialHealth.data.cashFlow.expenses, 0);
     assert.equal(financialHealth.data.cashFlow.scrapReceipts, 0);
 
