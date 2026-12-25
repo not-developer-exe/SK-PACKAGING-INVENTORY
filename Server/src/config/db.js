@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const User = require('../models/User.model');
 
-const connectDB = async () => {
+const connectDB = async ({ syncAccounts = true } = {}) => {
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is required');
 
   // Explicitly select the production database when configured. This avoids an
@@ -10,15 +10,33 @@ const connectDB = async () => {
   const databaseName = typeof process.env.MONGODB_DB_NAME === 'string'
     ? process.env.MONGODB_DB_NAME.trim()
     : '';
-  const conn = await mongoose.connect(process.env.MONGODB_URI, {
-    ...(databaseName ? { dbName: databaseName } : {}),
-    serverSelectionTimeoutMS: 10000
-  });
+  let conn;
+  if (mongoose.connection.readyState === 1) {
+    conn = mongoose.connection;
+  } else if (mongoose.connection.readyState === 2) {
+    conn = await mongoose.connection.asPromise();
+  } else {
+    conn = await mongoose.connect(process.env.MONGODB_URI, {
+      ...(databaseName ? { dbName: databaseName } : {}),
+      serverSelectionTimeoutMS: 8000,
+      connectTimeoutMS: 10000,
+      socketTimeoutMS: 45000,
+      maxPoolSize: 10,
+      minPoolSize: 0,
+      maxIdleTimeMS: 45000,
+      heartbeatFrequencyMS: 10000,
+      retryWrites: true
+    });
+  }
   const topology = await mongoose.connection.db.admin().command({ hello: 1 });
   if (!topology.setName && topology.msg !== 'isdbgrid') {
     throw new Error('MongoDB replica set or sharded cluster required. Transactions are used for stock, invoices, payments and audit-safe workflows.');
   }
   console.info(`MongoDB connected: ${conn.connection.host} / ${mongoose.connection.name} (transaction-capable topology)`);
+
+  // Serverless instances only establish/reuse the database connection. Account
+  // synchronization is deployment maintenance and should not run on every cold start.
+  if (!syncAccounts) return conn;
 
   // Keep the two designated accounts aligned with the deployment configuration.
   // Use the raw collection so legacy external-auth records do not trigger Mongoose
