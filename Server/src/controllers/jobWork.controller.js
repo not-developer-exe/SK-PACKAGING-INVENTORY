@@ -82,7 +82,7 @@ exports.issueToJobWorker = async (req,res) => {
       const costRate=inputBatchModel==='CutSheetBatch'?num(batch.unitCostPerKg):num(batch.ratePerKg);
       const inputMaterialCost=Number((weight*costRate).toFixed(2));
       const count=await JobWorkOrder.countDocuments().session(session);
-      const seq=await Sequence.findOneAndUpdate({_id:'job-work'},[{$set:{value:{$add:[{$max:[{$ifNull:['$value',count]},count]},1]}}}],{new:true,upsert:true,session,updatePipeline:true});
+      const seq=await Sequence.findOneAndUpdate({_id:'job-work'},[{$set:{value:{$add:[{$max:[{$ifNull:['$value',count]},count]},1]}}}],{returnDocument: 'after',upsert:true,session,updatePipeline:true});
       const orderNumber='JW-'+String(seq.value).padStart(6,'0');
       const [created]=await JobWorkOrder.create([{
         companyKey:req.companyKey||'sk-packaging',orderNumber,jobWorkerName:workerName,jobWorkerPartyId:workerParty?._id || null,
