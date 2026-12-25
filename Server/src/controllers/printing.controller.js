@@ -112,7 +112,7 @@ exports.recordPrinting = async (req, res) => {
       const sequence = await Sequence.findOneAndUpdate(
         { _id: 'printed-sheet-batch' },
         [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existing] }, existing] }, 1] } } }],
-        { new: true, upsert: true, session, updatePipeline: true }
+        { returnDocument: 'after', upsert: true, session, updatePipeline: true }
       );
       const batchNumber = 'PR-' + String(sequence.value).padStart(6, '0');
       const sourceRate = num(source.unitCostPerKg);
