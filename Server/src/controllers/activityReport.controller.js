@@ -100,12 +100,12 @@ exports.getActivityReport = async (req, res) => {
     const paymentPartyFilter = paymentDateRange
       ? { ...scope, ledger: { $elemMatch: { date: paymentDateRange, type: { $in: ['Payment Received', 'Payment Sent'] } } } }
       : { ...scope, 'ledger.type': { $in: ['Payment Received', 'Payment Sent'] } };
-    const movementFilter = { ...scope, ...(movementDateRange ? {
-      $or: [
+    const movementFilter = movementDateRange
+      ? { $and: [scope, { $or: [
         { movementDate: movementDateRange },
         { movementDate: { $exists: false }, createdAt: movementDateRange }
-      ]
-    } : {}) };
+      ] }] }
+      : scope;
     receiptFilter.status = 'posted';
     productionFilter.status = 'completed';
     invoiceFilter.status = { $ne: 'Cancelled' };
