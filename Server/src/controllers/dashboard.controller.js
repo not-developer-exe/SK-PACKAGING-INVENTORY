@@ -3,6 +3,10 @@ const FinishedBox = require('../models/FinishedBox.model');
 const ProductionRun = require('../models/ProductionRun.model');
 const Dispatch = require('../models/Dispatch.model');
 
+const companyFilter = req => req.companyKey === 'nsb-industrial-solutions'
+  ? { companyKey: 'nsb-industrial-solutions' }
+  : { $or: [{ companyKey: 'sk-packaging' }, { companyKey: { $exists: false } }] };
+
 const numericValue = (field) => ({
   $convert: { input: field, to: 'double', onError: 0, onNull: 0 }
 });
@@ -23,7 +27,7 @@ exports.getDashboardStats = async (req, res) => {
 
     const [reelStats, boxStats, wasteStats, recentDispatches] = await Promise.all([
       ReelUnit.aggregate([
-        { $match: { status: { $in: ['available', 'partial'] } } },
+        { $match: { status: { $in: ['available', 'partial'] }, ...companyFilter(req) } },
         { $group: {
           _id: null,
           totalReels: { $sum: 1 },
@@ -31,7 +35,7 @@ exports.getDashboardStats = async (req, res) => {
         } }
       ]),
       FinishedBox.aggregate([
-        { $match: { quantityAvailable: { $gt: 0 } } },
+        { $match: { quantityAvailable: { $gt: 0 }, ...companyFilter(req) } },
         { $group: {
           _id: null,
           totalBatches: { $sum: 1 },
@@ -41,6 +45,7 @@ exports.getDashboardStats = async (req, res) => {
       ProductionRun.aggregate([
         {
           $match: {
+            ...companyFilter(req),
             runDate: {
               $gte: startOfMonth,
               $lt: nextMonth
@@ -49,7 +54,7 @@ exports.getDashboardStats = async (req, res) => {
         },
         { $group: { _id: null, totalWaste: { $sum: numericValue('$wasteGeneratedKg') } } }
       ]),
-      Dispatch.find()
+      Dispatch.find(companyFilter(req))
         .populate('customerId', 'name')
         .sort({ createdAt: -1 })
         .limit(5)
