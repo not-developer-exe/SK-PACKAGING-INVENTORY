@@ -65,7 +65,7 @@ async function nextInvoiceNumber(companyKey, workspaceKey, invoiceDate, session)
   const sequence = await InvoiceSequence.findOneAndUpdate(
     sequenceFilter,
     { $inc: { nextNumber: 1 }, $setOnInsert: { companyKey, workspaceKey, financialYear: sequencePeriod } },
-    { new: true, upsert: true, setDefaultsOnInsert: true, session }
+    { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, session }
   );
   const profile = await CompanyProfile.findOne({ companyKey }).select('invoicePrefix').lean();
   const prefix = workspaceKey === 'sk-b-sales' ? (process.env.SK_B_SALES_INVOICE_PREFIX || 'SKB') : (profile?.invoicePrefix || (companyKey === 'nsb-industrial-solutions'
