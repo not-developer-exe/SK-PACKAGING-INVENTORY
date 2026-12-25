@@ -77,6 +77,13 @@ after(async () => {
   await mongoose.disconnect();
 });
 
+test('serverless connection helper reuses an already-open connection without account synchronisation', async () => {
+  const existingConnection = mongoose.connection;
+  const reusedConnection = await connectDB({ syncAccounts: false });
+  assert.equal(reusedConnection, existingConnection);
+  assert.equal(mongoose.connection.readyState, 1);
+});
+
 test('audit log accepts every supported ERP user role', async () => {
   const actors = [
     await User.findOne({ role: 'admin' }),
@@ -1485,6 +1492,13 @@ test('S.K financial reports and dispatch reject NSB-only records', async () => {
     assert.equal(financialHealth.data.payables.total, 0);
     assert.equal(financialHealth.data.cashFlow.expenses, 0);
     assert.equal(financialHealth.data.cashFlow.scrapReceipts, 0);
+
+    const activity = await api('/api/reports/activity?from=' + testDate + '&to=' + testDate);
+    assert.equal(activity.status, 200);
+    assert.equal(activity.data.summary.invoices, 0);
+    assert.equal(activity.data.summary.salesExGst, 0);
+    assert.equal(activity.data.summary.expenses, 0);
+    assert.equal(activity.data.summary.scrapSales, 0);
 
     const dispatch = await api('/api/dispatch', {
       method: 'POST',
