@@ -78,7 +78,7 @@ exports.recordThakEntry = async (req, res) => {
       }
       await WasteInventory.findOneAndUpdate(
         { _id: 'waste-stock' }, { $inc: { revision: 1 } },
-        { upsert: true, new: true, setDefaultsOnInsert: true, session }
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, session }
       );
       const [entry] = await ThakEntry.create([{ companyKey, entryDate, entryType, weightKg, ratePerKg, totalValue, notes: entryType === 'opening_balance' ? (notes || 'Opening Thak stock imported from STOCK oct.(3).xlsx') : notes, recordedBy: req.user._id }], { session });
       await writeAuditLog(req, {
@@ -121,7 +121,7 @@ exports.recordScrapSale = async (req, res) => {
     await session.withTransaction(async () => {
       await WasteInventory.findOneAndUpdate(
         { _id: 'waste-stock' }, { $inc: { revision: 1 } },
-        { upsert: true, new: true, setDefaultsOnInsert: true, session }
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, session }
       );
 
       // Normal scrap is recorded only when sold; the factory does not maintain
