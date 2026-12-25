@@ -3,11 +3,15 @@ const connectDB = require('../Server/src/config/db');
 
 let databaseConnection;
 
+const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+const isTransientDatabaseError = error => /server selection|serverSelection|timed? ?out|timeout|ECONN|ENOTFOUND|MongoNetwork|TopologyClosed|connection.*closed|socket|not primary/i.test(String(error?.message || error));
+
 mongoose.connection.on('disconnected', () => {
   // A warm serverless instance may outlive its MongoDB socket. Clear the
   // resolved promise so the next request is allowed to reconnect.
   databaseConnection = null;
 });
+mongoose.connection.on('close', () => { databaseConnection = null; });
 
 function restoreExpressPath(req) {
   // Vercel's standalone Functions support a single dynamic path segment, not
@@ -34,20 +38,38 @@ function restoreExpressPath(req) {
   req.url = pathname + (query ? '?' + query : '');
 }
 
+async function connectServerlessDatabase() {
+  const maxAttempts = 3;
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      if (mongoose.connection.readyState === 1) return mongoose.connection;
+      return await connectDB({ syncAccounts: false });
+    } catch (error) {
+      lastError = error;
+      if (attempt === maxAttempts || !isTransientDatabaseError(error)) throw error;
+      console.warn('[VERCEL API] transient MongoDB connection failure; retrying', {
+        attempt, maxAttempts, message: error.message
+      });
+      await delay(400 * (2 ** (attempt - 1)));
+    }
+  }
+  throw lastError || new Error('MongoDB connection could not be established');
+}
+
 async function ensureDatabase() {
   if (mongoose.connection.readyState === 1) return;
 
   if (!databaseConnection) {
-    databaseConnection = connectDB().catch((error) => {
-      databaseConnection = null;
-      throw error;
+    databaseConnection = connectServerlessDatabase().finally(() => {
+      if (mongoose.connection.readyState !== 1) databaseConnection = null;
     });
   }
 
   await databaseConnection;
   if (mongoose.connection.readyState !== 1) {
     databaseConnection = null;
-    throw new Error('MongoDB connection was not ready after initialization');
+    throw new Error('MongoDB connection was not ready after retrying initialization');
   }
 }
 
