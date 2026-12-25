@@ -99,7 +99,7 @@ exports.updateProductSpecification = async (req, res) => {
     const product = await ProductSpecification.findOneAndUpdate(
       { _id: req.params.id, isActive: true },
       { $set: { ...payload, updatedBy: req.user._id } },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     ).populate('customerId', 'name');
     if (!product) return res.status(404).json({ message: 'Active product specification not found.' });
     await writeAuditLog(req, {
@@ -123,7 +123,7 @@ exports.archiveProductSpecification = async (req, res) => {
     const product = await ProductSpecification.findOneAndUpdate(
       { _id: req.params.id, isActive: true },
       { $set: { isActive: false, updatedBy: req.user._id } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!product) return res.status(404).json({ message: 'Active product specification not found.' });
     await writeAuditLog(req, {
