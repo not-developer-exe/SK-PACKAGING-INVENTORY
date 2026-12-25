@@ -1,0 +1,95 @@
+name: Dependency audit report
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  client-audit:
+    name: Audit client dependencies
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Client
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Client/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Generate and summarize audit report
+        run: |
+          npm audit --json > npm-audit.json || true
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync('npm-audit.json', 'utf8'));
+          const totals = report.metadata?.vulnerabilities || {};
+          console.log('Client dependency audit totals:', JSON.stringify(totals));
+          for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+            console.log('\n' + name + ' | severity=' + item.severity + ' | direct=' + item.isDirect + ' | range=' + item.range);
+            for (const advisory of item.via || []) {
+              if (typeof advisory === 'object') console.log('  advisory: ' + advisory.title + ' | ' + advisory.url + ' | affected=' + advisory.range);
+            }
+            console.log('  fixAvailable=' + JSON.stringify(item.fixAvailable));
+          }
+          NODE
+      - name: Upload client audit JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-npm-audit
+          path: Client/npm-audit.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  server-audit:
+    name: Audit production server dependencies
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Server
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Server/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Generate and summarize audit report
+        run: |
+          npm audit --omit=dev --json > npm-audit.json || true
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync('npm-audit.json', 'utf8'));
+          const totals = report.metadata?.vulnerabilities || {};
+          console.log('Server production dependency audit totals:', JSON.stringify(totals));
+          for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+            console.log('\n' + name + ' | severity=' + item.severity + ' | direct=' + item.isDirect + ' | range=' + item.range);
+            for (const advisory of item.via || []) {
+              if (typeof advisory === 'object') console.log('  advisory: ' + advisory.title + ' | ' + advisory.url + ' | affected=' + advisory.range);
+            }
+            console.log('  fixAvailable=' + JSON.stringify(item.fixAvailable));
+          }
+          NODE
+      - name: Upload server audit JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-npm-audit
+          path: Server/npm-audit.json
+          if-no-files-found: ignore
+          retention-days: 7
