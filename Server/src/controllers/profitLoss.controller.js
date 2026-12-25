@@ -5,6 +5,10 @@ const Expense = require('../models/Expense.model');
 const { buildProfitLossGroups, isValidDateOnly } = require('../utils/profitLossAggregation');
 const { formatDateOnlyLocal } = require('../utils/dateFilters');
 
+const companyFilter = req => req.companyKey === 'nsb-industrial-solutions'
+  ? { companyKey: 'nsb-industrial-solutions' }
+  : { $or: [{ companyKey: 'sk-packaging' }, { companyKey: { $exists: false } }] };
+
 exports.getProfitLoss = async (req, res) => {
   try {
     const today = formatDateOnlyLocal(new Date());
@@ -26,7 +30,8 @@ exports.getProfitLoss = async (req, res) => {
 
     const invoiceFilter = {
       invoiceDate: { $gte: fromDate, $lt: toDate },
-      status: { $ne: 'Cancelled' }
+      status: { $ne: 'Cancelled' },
+      ...companyFilter(req)
     };
 
     const [invoices, scrapSales, thakSales, expenses] = await Promise.all([
@@ -35,9 +40,9 @@ exports.getProfitLoss = async (req, res) => {
         .select('invoiceNumber invoiceDate customerId subTotal costOfGoods grossProfit costingStatus balanceDue status')
         .sort({ invoiceDate: 1 })
         .lean(),
-      ScrapSale.find({ saleDate: { $gte: fromDate, $lt: toDate }, saleType: { $ne: 'thak' } }).sort({ saleDate: 1 }).lean(),
-      ScrapSale.find({ saleDate: { $gte: fromDate, $lt: toDate }, saleType: 'thak' }).sort({ saleDate: 1 }).lean(),
-      Expense.find({ expenseDate: { $gte: fromDate, $lt: toDate } }).sort({ expenseDate: 1 }).lean(),
+      ScrapSale.find({ saleDate: { $gte: fromDate, $lt: toDate }, saleType: { $ne: 'thak' }, ...companyFilter(req) }).sort({ saleDate: 1 }).lean(),
+      ScrapSale.find({ saleDate: { $gte: fromDate, $lt: toDate }, saleType: 'thak', ...companyFilter(req) }).sort({ saleDate: 1 }).lean(),
+      Expense.find({ expenseDate: { $gte: fromDate, $lt: toDate }, ...companyFilter(req) }).sort({ expenseDate: 1 }).lean(),
     ]);
 
     const costedInvoices = invoices.filter((invoice) =>

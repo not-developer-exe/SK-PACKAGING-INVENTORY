@@ -11,6 +11,7 @@ const { app } = require('../../src/server');
 const User = require('../../src/models/User.model');
 const Party = require('../../src/models/Party.model');
 const Expense = require('../../src/models/Expense.model');
+const ScrapSale = require('../../src/models/ScrapSale.model');
 const AuditLog = require('../../src/models/AuditLog.model');
 const writeAuditLog = require('../../src/utils/writeAuditLog');
 const Invoice = require('../../src/models/Invoice.model');
@@ -74,6 +75,13 @@ before(async () => {
 after(async () => {
   if (server) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   await mongoose.disconnect();
+});
+
+test('serverless connection helper reuses an already-open connection without account synchronisation', async () => {
+  const existingConnection = mongoose.connection;
+  const reusedConnection = await connectDB({ syncAccounts: false });
+  assert.equal(reusedConnection, existingConnection);
+  assert.equal(mongoose.connection.readyState, 1);
 });
 
 test('audit log accepts every supported ERP user role', async () => {
@@ -1378,4 +1386,137 @@ test('factory jobs support audited edits and guarded stage reversals', async () 
   assert.equal(reverseStitching.status, 200);
   assert.equal((await FinishedBox.findById(finished._id)).status, 'voided');
   assert.equal((await BoxProductionBatch.findById(batch._id)).status, 'stitching_pending');
+});
+
+
+test('production-run queries include only S.K and legacy untagged runs by default', async () => {
+  const suffix = new mongoose.Types.ObjectId().toString();
+  const codes = {
+    sk: 'SCOPE-SK-' + suffix,
+    nsb: 'SCOPE-NSB-' + suffix,
+    legacy: 'SCOPE-LEGACY-' + suffix
+  };
+  const date = new Date('2031-01-02T00:00:00+05:30');
+  await ProductionRun.collection.insertMany([
+    { runNumber: codes.sk, companyKey: 'sk-packaging', runDate: date, totalInputWeightKg: mongoose.Types.Decimal128.fromString('10'), totalOutputWeightKg: mongoose.Types.Decimal128.fromString('9'), wasteGeneratedKg: mongoose.Types.Decimal128.fromString('0'), status: 'completed' },
+    { runNumber: codes.nsb, companyKey: 'nsb-industrial-solutions', runDate: date, totalInputWeightKg: mongoose.Types.Decimal128.fromString('20'), totalOutputWeightKg: mongoose.Types.Decimal128.fromString('18'), wasteGeneratedKg: mongoose.Types.Decimal128.fromString('0'), status: 'completed' },
+    { runNumber: codes.legacy, runDate: date, totalInputWeightKg: mongoose.Types.Decimal128.fromString('5'), totalOutputWeightKg: mongoose.Types.Decimal128.fromString('4'), wasteGeneratedKg: mongoose.Types.Decimal128.fromString('0'), status: 'completed' }
+  ]);
+  try {
+    const defaultScope = await ProductionRun.find({ runNumber: { $in: Object.values(codes) } }).select('runNumber').lean();
+    assert.deepEqual(new Set(defaultScope.map(row => row.runNumber)), new Set([codes.sk, codes.legacy]));
+
+    const explicitNsbScope = await ProductionRun.find({
+      companyKey: 'nsb-industrial-solutions',
+      runNumber: { $in: Object.values(codes) }
+    }).select('runNumber').lean();
+    assert.deepEqual(explicitNsbScope.map(row => row.runNumber), [codes.nsb]);
+
+    const aggregateScope = await ProductionRun.aggregate([
+      { $match: { runNumber: { $in: Object.values(codes) } } },
+      { $project: { runNumber: 1 } }
+    ]);
+    assert.deepEqual(new Set(aggregateScope.map(row => row.runNumber)), new Set([codes.sk, codes.legacy]));
+  } finally {
+    await ProductionRun.collection.deleteMany({ runNumber: { $in: Object.values(codes) } });
+  }
+});
+
+test('S.K financial reports and dispatch reject NSB-only records', async () => {
+  const suffix = new mongoose.Types.ObjectId().toString();
+  const testDate = '2031-01-02';
+  const admin = await User.findOne({ role: 'admin' });
+  const nsbParty = await Party.create({
+    companyKey: 'nsb-industrial-solutions',
+    name: 'NSB Isolation Party ' + suffix,
+    type: 'Customer',
+    balance: 118
+  });
+  const nsbInvoice = await Invoice.create({
+    companyKey: 'nsb-industrial-solutions',
+    workspaceKey: 'regular',
+    invoiceNumber: 'NSB-ISOLATION-' + suffix,
+    invoiceDate: new Date(testDate + 'T00:00:00+05:30'),
+    customerId: nsbParty._id,
+    items: [{ itemName: 'Isolation Test', quantity: 1, rate: 100, taxableAmount: 100 }],
+    subTotal: 100,
+    gstPercent: 18,
+    cgstAmount: 9,
+    sgstAmount: 9,
+    grandTotal: 118,
+    balanceDue: 118,
+    status: 'Pending'
+  });
+  const nsbExpense = await Expense.create({
+    companyKey: 'nsb-industrial-solutions',
+    expenseDate: new Date(testDate + 'T00:00:00+05:30'),
+    category: 'electricity',
+    amount: 99,
+    paymentMode: 'cash',
+    recordedBy: admin._id
+  });
+  const nsbScrap = await ScrapSale.create({
+    companyKey: 'nsb-industrial-solutions',
+    saleDate: new Date(testDate + 'T00:00:00+05:30'),
+    buyerName: 'NSB Scrap Buyer',
+    weightSoldKg: 1,
+    ratePerKg: 10,
+    totalAmount: 10,
+    recordedBy: admin._id
+  });
+  const skFinishedBox = await FinishedBox.create({
+    companyKey: 'sk-packaging',
+    batchNumber: 'NSB-CROSS-DISPATCH-' + suffix,
+    customerId: nsbParty._id,
+    itemName: 'Cross-company guard test',
+    ply: 3,
+    dimensions: { length: 10, width: 8, height: 6 },
+    sourceSheetId: new mongoose.Types.ObjectId(),
+    quantityProduced: 5,
+    quantityAvailable: 5,
+    qualityStatus: 'approved',
+    status: 'available'
+  });
+
+  try {
+    const profitLoss = await api('/api/reports/profit-loss?from=' + testDate + '&to=' + testDate);
+    assert.equal(profitLoss.status, 200);
+    assert.equal(profitLoss.data.summary.invoiceCount, 0);
+    assert.equal(profitLoss.data.summary.revenue, 0);
+    assert.equal(profitLoss.data.summary.operatingExpenses, 0);
+    assert.equal(profitLoss.data.summary.scrapRevenue, 0);
+
+    const financialHealth = await api('/api/reports/financial-health?from=' + testDate + '&to=' + testDate);
+    assert.equal(financialHealth.status, 200);
+    assert.notEqual(financialHealth.data.receivables.total, 118, 'NSB invoice balance must not appear in the S.K receivables total');
+    assert.ok(!financialHealth.data.receivables.customers.some(item => item.name === nsbParty.name));
+    assert.equal(financialHealth.data.cashFlow.expenses, 0);
+    assert.equal(financialHealth.data.cashFlow.scrapReceipts, 0);
+
+    const activity = await api('/api/reports/activity?from=' + testDate + '&to=' + testDate);
+    assert.equal(activity.status, 200);
+    assert.equal(activity.data.summary.invoices, 0);
+    assert.equal(activity.data.summary.salesExGst, 0);
+    assert.equal(activity.data.summary.expenses, 0);
+    assert.equal(activity.data.summary.scrapSales, 0);
+
+    const dispatch = await api('/api/dispatch', {
+      method: 'POST',
+      body: {
+        customerId: String(nsbParty._id),
+        dispatchDate: testDate,
+        boxes: [{ boxId: String(skFinishedBox._id), dispatchQuantity: 1 }]
+      }
+    });
+    assert.equal(dispatch.status, 400);
+    assert.equal((await FinishedBox.findById(skFinishedBox._id)).quantityAvailable, 5);
+  } finally {
+    await Promise.all([
+      Invoice.deleteOne({ _id: nsbInvoice._id }),
+      Expense.deleteOne({ _id: nsbExpense._id }),
+      ScrapSale.deleteOne({ _id: nsbScrap._id }),
+      FinishedBox.deleteOne({ _id: skFinishedBox._id }),
+      Party.deleteOne({ _id: nsbParty._id })
+    ]);
+  }
 });

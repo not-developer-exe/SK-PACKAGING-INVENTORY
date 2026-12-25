@@ -171,7 +171,7 @@ exports.recordConversion = async (req, res) => {
       const sequence = await Sequence.findOneAndUpdate(
         { _id: 'box-production-batch' },
         [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existingCount] }, existingCount] }, 1] } } }],
-        { new: true, upsert: true, session, updatePipeline: true }
+        { returnDocument: 'after', upsert: true, session, updatePipeline: true }
       );
       const batchNumber = 'WIP-' + String(sequence.value).padStart(6, '0');
 

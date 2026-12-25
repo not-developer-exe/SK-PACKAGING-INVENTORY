@@ -34,7 +34,7 @@ exports.saveCompanyProfile = async (req,res) => {
   if (!values.invoicePrefix) values.invoicePrefix = getKey(req) === 'nsb-industrial-solutions' ? 'NSB' : 'SK';
   try {
     const key = getKey(req);
-    const profile = await CompanyProfile.findOneAndUpdate({ companyKey:key }, { $set:values, $setOnInsert:{ companyKey:key } }, { new:true, upsert:true, runValidators:true });
+    const profile = await CompanyProfile.findOneAndUpdate({ companyKey:key }, { $set:values, $setOnInsert:{ companyKey:key } }, { returnDocument: 'after', upsert:true, runValidators:true });
     await writeAuditLog(req, { action:'company.profile.updated', entityType:'CompanyProfile', entityId:profile._id, entityLabel:profile.legalName || key, summary:'Company profile updated for '+key }, null);
     return res.json({ message:'Company profile saved.', profile });
   } catch (error) { return res.status(400).json({ message:'Unable to save company profile.' }); }

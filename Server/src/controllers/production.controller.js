@@ -43,14 +43,14 @@ exports.getProductionIssueOptions = async (req, res) => {
 
 exports.getProductionRuns = async (req, res) => {
   try {
-    const filter = buildDateRangeFilter(req.query.from, req.query.to, 'runDate');
+    const filter = { ...buildDateRangeFilter(req.query.from, req.query.to, 'runDate'), ...companyFilter(req) };
     const runs = await ProductionRun.find(filter)
       .sort({ runDate: -1, createdAt: -1 })
       .limit(1000)
       .populate('recordedBy', 'name')
       .lean();
     const runIds = runs.map((run) => run._id);
-    const sheets = await CorrugatedSheet.find({ productionRunId: { $in: runIds } })
+    const sheets = await CorrugatedSheet.find({ productionRunId: { $in: runIds }, ...companyFilter(req) })
       .select('productionRunId ply lengthInches widthInches sheetCount totalWeightKg plainPaperWeightKg flutePaperWeightKg weightCalculationMethod unitCostPerKg costingStatus status')
       .lean();
     const sheetsByRun = new Map();
@@ -242,7 +242,7 @@ exports.recordProduction = async (req, res) => {
     const sequence = await Sequence.findOneAndUpdate(
       { _id: 'production-run' },
       [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existingCount] }, existingCount] }, 1] } } }],
-      { new: true, upsert: true, session, updatePipeline: true }
+      { returnDocument: 'after', upsert: true, session, updatePipeline: true }
     );
     const runNumber = 'PR-' + String(sequence.value).padStart(5, '0');
 
@@ -298,7 +298,7 @@ exports.recordProduction = async (req, res) => {
           remainingWeightKg: decimalKg(nextReelWeight),
           status: nextStatus
         } },
-        { new: true, session }
+        { returnDocument: 'after', session }
       );
       if (!updatedReel) {
         const error = new Error('Reel ' + source.reelCode + ' stock changed during this entry. Refresh and try again.');
@@ -337,7 +337,7 @@ exports.recordProduction = async (req, res) => {
         const tukdeSequence = await Sequence.findOneAndUpdate(
           { _id: 'tukde-unit' },
           [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existingTukdeCount] }, existingTukdeCount] }, 1] } } }],
-          { new: true, upsert: true, session, updatePipeline: true }
+          { returnDocument: 'after', upsert: true, session, updatePipeline: true }
         );
         const tukdeCode = 'TK-' + String(tukdeSequence.value).padStart(6, '0');
         const tukdeRatePerKg = landedRatePerKg;
@@ -421,6 +421,7 @@ exports.recordProduction = async (req, res) => {
     });
 
     const [run] = await ProductionRun.create([{
+      companyKey: req.companyKey || 'sk-packaging',
       runNumber,
       runDate,
       shift,

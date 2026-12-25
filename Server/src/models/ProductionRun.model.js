@@ -2,7 +2,6 @@ const mongoose = require('mongoose');
 
 const companyScopePlugin = require('../utils/companyScope');
 const consumedReelSchema = new mongoose.Schema({
-  companyKey: { type: String, enum: ['sk-packaging', 'nsb-industrial-solutions'], default: 'sk-packaging', index: true },
   sourceType: { type: String, enum: ['reel', 'tukde'], default: 'reel' },
   reelId: { type: mongoose.Schema.Types.ObjectId, ref: 'ReelUnit', default: null },
   tukdeId: { type: mongoose.Schema.Types.ObjectId, ref: 'TukdeUnit', default: null },
@@ -22,6 +21,7 @@ const consumedReelSchema = new mongoose.Schema({
 });
 
 const productionRunSchema = new mongoose.Schema({
+  companyKey: { type: String, enum: ['sk-packaging', 'nsb-industrial-solutions'], default: 'sk-packaging', index: true },
   runNumber: { type: String, required: true, unique: true, trim: true },
   runDate: { type: Date, required: true, default: Date.now },
   shift: { type: String, enum: ['Day', 'Night'], default: 'Day' },
@@ -79,8 +79,8 @@ const productionRunSchema = new mongoose.Schema({
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true });
 
-productionRunSchema.index({ runDate: -1 });
+productionRunSchema.index({ runDate: -1, companyKey: 1 });
 
-consumedReelSchema.plugin(companyScopePlugin);
+productionRunSchema.plugin(companyScopePlugin);
 
 module.exports = mongoose.model('ProductionRun', productionRunSchema);

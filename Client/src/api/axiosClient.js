@@ -20,19 +20,34 @@ function buildUrl(path, params) {
   return `${url}${url.includes('?') ? '&' : '?'}${serialized}`;
 }
 
+const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+
 async function request(method, path, body, config = {}) {
   const headers = new Headers(config.headers || {});
   if (body !== undefined && !isFormData(body) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(buildUrl(path, config.params), {
-    method,
-    headers,
-    credentials: config.withCredentials === false ? 'same-origin' : 'include',
-    signal: config.signal,
-    body: body === undefined ? undefined : (isFormData(body) ? body : JSON.stringify(body))
-  });
+  // Only retry idempotent reads. A failed POST/PATCH must never be replayed
+  // automatically because its first attempt may have committed a transaction.
+  const retries = method === 'GET' ? Math.max(0, Math.min(2, Number(config.retries ?? 1))) : 0;
+  let response;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      response = await fetch(buildUrl(path, config.params), {
+        method,
+        headers,
+        credentials: config.withCredentials === false ? 'same-origin' : 'include',
+        signal: config.signal,
+        body: body === undefined ? undefined : (isFormData(body) ? body : JSON.stringify(body))
+      });
+      if (![500, 502, 503, 504].includes(response.status) || attempt === retries) break;
+      await wait(350 * (2 ** attempt));
+    } catch (error) {
+      if (error?.name === 'AbortError' || attempt === retries || !(error instanceof TypeError)) throw error;
+      await wait(350 * (2 ** attempt));
+    }
+  }
 
   let data = null;
   if (response.status !== 204) {

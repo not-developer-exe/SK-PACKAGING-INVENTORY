@@ -149,7 +149,7 @@ exports.recordCutting = async (req, res) => {
       const sequence = await Sequence.findOneAndUpdate(
         { _id: 'reel-cut-sheet' },
         [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existingCount] }, existingCount] }, 1] } } }],
-        { new: true, upsert: true, session, updatePipeline: true }
+        { returnDocument: 'after', upsert: true, session, updatePipeline: true }
       );
       const batchNumber = 'CS-' + String(sequence.value).padStart(6, '0');
       const batchId = new mongoose.Types.ObjectId();
@@ -208,7 +208,7 @@ exports.recordCutting = async (req, res) => {
             remainingWeightKg: dec(nextReelWeight),
             status: disposition.status
           } },
-          { new: true, session }
+          { returnDocument: 'after', session }
         );
         if (!updated) {
           const error = new Error('Reel ' + source.reelCode + ' stock changed. Refresh and retry.');
@@ -251,7 +251,7 @@ exports.recordCutting = async (req, res) => {
           const tukdeSequence = await Sequence.findOneAndUpdate(
             { _id: 'tukde-unit' },
             [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existingTukdeCount] }, existingTukdeCount] }, 1] } } }],
-            { new: true, upsert: true, session, updatePipeline: true }
+            { returnDocument: 'after', upsert: true, session, updatePipeline: true }
           );
           const tukdeCode = 'TK-' + String(tukdeSequence.value).padStart(6, '0');
           const transferNotes = 'Automatically transferred from Reel ' + source.reelCode +

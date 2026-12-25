@@ -9,6 +9,10 @@ const StockMovement = require('../models/StockMovement.model');
 const Party = require('../models/Party.model');
 const { buildDateRangeFilter } = require('../utils/dateFilters');
 
+const companyFilter = req => req.companyKey === 'nsb-industrial-solutions'
+  ? { companyKey: 'nsb-industrial-solutions' }
+  : { $or: [{ companyKey: 'sk-packaging' }, { companyKey: { $exists: false } }] };
+
 const numeric = (value) => Number(value === null || value === undefined ? 0 : value.toString());
 const round = (value, places = 2) => Number(value.toFixed(places));
 
@@ -83,24 +87,25 @@ function normalizePeriod(row) {
 
 exports.getActivityReport = async (req, res) => {
   try {
-    const receiptFilter = buildDateRangeFilter(req.query.from, req.query.to, 'receiptDate');
-    const productionFilter = buildDateRangeFilter(req.query.from, req.query.to, 'runDate');
-    const finishedFilter = buildDateRangeFilter(req.query.from, req.query.to, 'manufacturedAt');
-    const dispatchFilter = buildDateRangeFilter(req.query.from, req.query.to, 'dispatchDate');
-    const invoiceFilter = buildDateRangeFilter(req.query.from, req.query.to, 'invoiceDate');
-    const expenseFilter = buildDateRangeFilter(req.query.from, req.query.to, 'expenseDate');
-    const scrapFilter = buildDateRangeFilter(req.query.from, req.query.to, 'saleDate');
+    const scope = companyFilter(req);
+    const receiptFilter = { ...buildDateRangeFilter(req.query.from, req.query.to, 'receiptDate'), ...scope };
+    const productionFilter = { ...buildDateRangeFilter(req.query.from, req.query.to, 'runDate'), ...scope };
+    const finishedFilter = { ...buildDateRangeFilter(req.query.from, req.query.to, 'manufacturedAt'), ...scope };
+    const dispatchFilter = { ...buildDateRangeFilter(req.query.from, req.query.to, 'dispatchDate'), ...scope };
+    const invoiceFilter = { ...buildDateRangeFilter(req.query.from, req.query.to, 'invoiceDate'), ...scope };
+    const expenseFilter = { ...buildDateRangeFilter(req.query.from, req.query.to, 'expenseDate'), ...scope };
+    const scrapFilter = { ...buildDateRangeFilter(req.query.from, req.query.to, 'saleDate'), ...scope };
     const movementDateRange = buildDateRangeFilter(req.query.from, req.query.to, 'movementDate').movementDate;
     const paymentDateRange = buildDateRangeFilter(req.query.from, req.query.to, 'ledger.date')['ledger.date'];
     const paymentPartyFilter = paymentDateRange
-      ? { ledger: { $elemMatch: { date: paymentDateRange, type: { $in: ['Payment Received', 'Payment Sent'] } } } }
-      : { 'ledger.type': { $in: ['Payment Received', 'Payment Sent'] } };
-    const movementFilter = movementDateRange ? {
-      $or: [
+      ? { ...scope, ledger: { $elemMatch: { date: paymentDateRange, type: { $in: ['Payment Received', 'Payment Sent'] } } } }
+      : { ...scope, 'ledger.type': { $in: ['Payment Received', 'Payment Sent'] } };
+    const movementFilter = movementDateRange
+      ? { $and: [scope, { $or: [
         { movementDate: movementDateRange },
         { movementDate: { $exists: false }, createdAt: movementDateRange }
-      ]
-    } : {};
+      ] }] }
+      : scope;
     receiptFilter.status = 'posted';
     productionFilter.status = 'completed';
     invoiceFilter.status = { $ne: 'Cancelled' };

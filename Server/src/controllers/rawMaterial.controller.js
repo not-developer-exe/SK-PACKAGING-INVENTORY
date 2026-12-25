@@ -71,7 +71,7 @@ exports.recordMovement = async (req, res) => {
         { _id: material._id, ...companyFilter(req), ...(movementType === 'opening' ? { openingQty: 0, currentQty: 0 } : delta < 0 ? { currentQty: { $gte: quantity } } : {}) },
         { $inc: { currentQty: delta, ...(movementType === 'opening' ? { openingQty: quantity } : {}) },
           ...((movementType === 'opening' || movementType === 'inward') && rate > 0 ? { $set: { averageRate: rate } } : {}) },
-        { new: true, session }
+        { returnDocument: 'after', session }
       );
       if (!updated) { const e = new Error(movementType === 'opening' ? 'Opening balance already exists or this material has moved. Refresh and review the register.' : 'Insufficient stock. Issue quantity exceeds available balance.'); e.statusCode = 409; throw e; }
       const [movement] = await RawMaterialMovement.create([{
@@ -100,7 +100,7 @@ exports.updateMaterialUnit = async (req, res) => {
   try {
     const material = await RawMaterial.findOneAndUpdate(
       { _id: id, ...companyFilter(req), isActive: true, uom: 'pending' },
-      { $set: { uom } }, { new: true, runValidators: true }
+      { $set: { uom } }, { returnDocument: 'after', runValidators: true }
     );
     if (!material) return res.status(409).json({ message: 'Material not found or its unit has already been confirmed.' });
     await writeAuditLog(req, { action: 'raw_material.unit_confirmed', entityType: 'RawMaterial', entityId: material._id,

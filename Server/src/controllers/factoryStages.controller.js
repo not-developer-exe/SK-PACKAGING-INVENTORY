@@ -125,7 +125,7 @@ exports.recordStitching = async (req, res) => {
       const sequence = await Sequence.findOneAndUpdate(
         { _id: 'finished-box-batch' },
         [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existing] }, existing] }, 1] } } }],
-        { new: true, upsert: true, session, updatePipeline: true }
+        { returnDocument: 'after', upsert: true, session, updatePipeline: true }
       );
       const batchNumber = 'FB-' + String(sequence.value).padStart(6, '0');
       const costTotal = Number(batch.costBreakdown?.totalCost || 0);

@@ -123,7 +123,7 @@ exports.createOpeningTukdeStock = async (req, res) => {
       const sequence = await Sequence.findOneAndUpdate(
         { _id: 'tukde-unit' },
         [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existingCount] }, existingCount] }, totalPieces] } } }],
-        { new: true, upsert: true, session, updatePipeline: true }
+        { returnDocument: 'after', upsert: true, session, updatePipeline: true }
       );
       let codeCounter = sequence.value - totalPieces;
 
