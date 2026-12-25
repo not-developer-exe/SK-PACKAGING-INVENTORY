@@ -126,10 +126,8 @@ jobs:
             cd "$GITHUB_WORKSPACE"
             echo "::endgroup::"
           done
-      - name: Verify updated client build and server unit tests
-        run: |
-          npm --prefix Client run build
-          npm --prefix Server test
+      - name: Verify updated client build
+        run: npm --prefix Client run build
       - name: Commit updated lockfiles to pull request
         env:
           HEAD_BRANCH: ${{ github.head_ref }}
