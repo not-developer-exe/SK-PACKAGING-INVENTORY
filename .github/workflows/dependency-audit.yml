@@ -43,6 +43,8 @@ jobs:
             console.log('  fixAvailable=' + JSON.stringify(item.fixAvailable));
           }
           NODE
+      - name: Fail on high or critical client advisories
+        run: npm audit --audit-level=high
       - name: Upload client audit JSON
         if: always()
         uses: actions/upload-artifact@v4
@@ -85,6 +87,8 @@ jobs:
             console.log('  fixAvailable=' + JSON.stringify(item.fixAvailable));
           }
           NODE
+      - name: Fail on high or critical production server advisories
+        run: npm audit --omit=dev --audit-level=high
       - name: Upload server audit JSON
         if: always()
         uses: actions/upload-artifact@v4
@@ -93,51 +97,3 @@ jobs:
           path: Server/npm-audit.json
           if-no-files-found: ignore
           retention-days: 7
-
-  apply-safe-fixes:
-    name: Apply semver-safe security updates
-    needs:
-      - client-audit
-      - server-audit
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Check out pull request branch
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.head_ref }}
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Apply compatible npm audit fixes
-        shell: bash
-        run: |
-          set -euo pipefail
-          for directory in Client Server; do
-            echo "::group::Applying semver-safe fixes in ${directory}"
-            cd "$GITHUB_WORKSPACE/${directory}"
-            npm ci
-            npm audit fix || true
-            npm audit --json > "$RUNNER_TEMP/${directory}-audit.json" || true
-            node -e "const r=require(process.argv[1]); console.log('${directory} remaining vulnerabilities:', JSON.stringify(r.metadata?.vulnerabilities || {})); for (const [n,v] of Object.entries(r.vulnerabilities || {})) console.log(n, v.severity, v.range, JSON.stringify(v.fixAvailable));" "$RUNNER_TEMP/${directory}-audit.json"
-            cd "$GITHUB_WORKSPACE"
-            echo "::endgroup::"
-          done
-      - name: Verify updated client build
-        run: npm --prefix Client run build
-      - name: Commit updated lockfiles to pull request
-        env:
-          HEAD_BRANCH: ${{ github.head_ref }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Client/package-lock.json Server/package-lock.json
-          if git diff --cached --quiet; then
-            echo "No compatible lockfile updates were needed."
-            exit 0
-          fi
-          git commit -m "fix(deps): apply semver-safe npm security updates"
-          git push origin "HEAD:${HEAD_BRANCH}"
