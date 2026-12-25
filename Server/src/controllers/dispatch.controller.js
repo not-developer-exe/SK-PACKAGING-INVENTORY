@@ -8,6 +8,10 @@ const Sequence = require('../models/Sequence.model');
 const writeAuditLog = require('../utils/writeAuditLog');
 const { buildDateRangeFilter, isValidDateOnly } = require('../utils/dateFilters');
 
+const companyFilter = req => req.companyKey === 'nsb-industrial-solutions'
+  ? { companyKey: 'nsb-industrial-solutions' }
+  : { $or: [{ companyKey: 'sk-packaging' }, { companyKey: { $exists: false } }] };
+
 
 exports.recordManualChallan = async (req, res) => {
   const body = req.body || {};
@@ -77,14 +81,15 @@ exports.recordDispatch = async (req, res) => {
   let challanNumber;
   try {
     await session.withTransaction(async () => {
-      const customer = await Party.findById(customerId).session(session);
+      const companyKey = req.companyKey || 'sk-packaging';
+      const customer = await Party.findOne({ _id: customerId, ...companyFilter(req) }).session(session);
       if (!customer || customer.isActive === false || !['Customer', 'Both'].includes(customer.type)) {
         const error = new Error('Selected party is not a valid customer');
         error.statusCode = 400;
         throw error;
       }
 
-      const existingCount = await Dispatch.countDocuments().session(session);
+      const existingCount = await Dispatch.countDocuments({ ...companyFilter(req) }).session(session);
       const sequence = await Sequence.findOneAndUpdate(
         { _id: 'dispatch-challan' },
         [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existingCount] }, existingCount] }, 1] } } }],
@@ -94,7 +99,7 @@ exports.recordDispatch = async (req, res) => {
 
       const dispatchLines = [];
       for (const [boxId, dispatchQuantity] of quantities) {
-        const box = await FinishedBox.findById(boxId).session(session);
+        const box = await FinishedBox.findOne({ _id: boxId, ...companyFilter(req) }).session(session);
         if (!box) {
           const error = new Error(`Finished goods batch ${boxId} was not found`);
           error.statusCode = 404;
@@ -121,6 +126,7 @@ exports.recordDispatch = async (req, res) => {
         await box.save({ session });
 
         await StockMovement.create([{
+          companyKey,
           movementDate: parsedDispatchDate,
           movementType: 'dispatch',
           referenceId: box._id,
@@ -137,6 +143,7 @@ exports.recordDispatch = async (req, res) => {
       }
 
       const [dispatch] = await Dispatch.create([{
+        companyKey,
         challanNumber,
         customerId,
         dispatchDate: parsedDispatchDate,
@@ -199,6 +206,7 @@ exports.cancelDispatch = async (req, res) => {
         if (box.quantityAvailable > 0) box.status = 'available';
         await box.save({ session });
         await StockMovement.create([{
+          companyKey: req.companyKey || 'sk-packaging',
           movementDate: new Date(),
           movementType: 'adjustment',
           referenceId: dispatch._id,
