@@ -32,7 +32,7 @@ exports.recordManualChallan = async (req, res) => {
       const companyKey = req.companyKey || 'sk-packaging';
       const customer = await Party.findOne({ _id: body.customerId, ...companyFilter(req) }).session(session);
       if (!customer || customer.isActive === false || !['Customer', 'Both'].includes(customer.type)) throw Object.assign(new Error('Selected customer is not active or valid.'), { statusCode: 400 });
-      const existingCount = await Dispatch.countDocuments({ companyKey }).session(session);
+      const existingCount = await Dispatch.countDocuments({ ...companyFilter(req) }).session(session);
       const sequence = await Sequence.findOneAndUpdate(
         { _id: 'dispatch-challan' },
         [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existingCount] }, existingCount] }, 1] } } }],
@@ -254,7 +254,7 @@ exports.markDelivered = async (req, res) => {
   try {
     let delivered;
     await session.withTransaction(async () => {
-      const dispatch = await Dispatch.findById(req.params.id).session(session);
+      const dispatch = await Dispatch.findOne({ _id: req.params.id, ...companyFilter(req) }).session(session);
       if (!dispatch) throw Object.assign(new Error('Dispatch not found.'), { statusCode: 404 });
       if (dispatch.status === 'cancelled') throw Object.assign(new Error('A cancelled dispatch cannot be marked delivered.'), { statusCode: 409 });
       if (dispatch.status === 'delivered') throw Object.assign(new Error('This dispatch is already marked delivered.'), { statusCode: 409 });
