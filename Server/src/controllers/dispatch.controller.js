@@ -30,7 +30,7 @@ exports.recordManualChallan = async (req, res) => {
     let challan;
     await session.withTransaction(async () => {
       const companyKey = req.companyKey || 'sk-packaging';
-      const customer = await Party.findOne({ _id: body.customerId, companyKey }).session(session);
+      const customer = await Party.findOne({ _id: body.customerId, ...companyFilter(req) }).session(session);
       if (!customer || customer.isActive === false || !['Customer', 'Both'].includes(customer.type)) throw Object.assign(new Error('Selected customer is not active or valid.'), { statusCode: 400 });
       const existingCount = await Dispatch.countDocuments({ companyKey }).session(session);
       const sequence = await Sequence.findOneAndUpdate(
@@ -181,7 +181,7 @@ exports.cancelDispatch = async (req, res) => {
   try {
     let cancelled;
     await session.withTransaction(async () => {
-      const dispatch = await Dispatch.findById(req.params.id).session(session);
+      const dispatch = await Dispatch.findOne({ _id: req.params.id, ...companyFilter(req) }).session(session);
       if (!dispatch) throw Object.assign(new Error('Dispatch not found.'), { statusCode: 404 });
       if (dispatch.status === 'cancelled') {
         throw Object.assign(new Error('This dispatch is already cancelled.'), { statusCode: 409 });
@@ -191,14 +191,15 @@ exports.cancelDispatch = async (req, res) => {
       }
       const linkedInvoice = await Invoice.findOne({
         dispatchId: dispatch._id,
-        status: { $ne: 'Cancelled' }
+        status: { $ne: 'Cancelled' },
+        ...companyFilter(req)
       }).session(session);
       if (linkedInvoice) {
         throw Object.assign(new Error('This challan is linked to invoice ' + linkedInvoice.invoiceNumber + '. Cancel or credit the invoice through the accounting workflow before cancelling dispatch.'), { statusCode: 409 });
       }
 
       for (const line of dispatch.boxes) {
-        const box = await FinishedBox.findById(line.boxId).session(session);
+        const box = await FinishedBox.findOne({ _id: line.boxId, ...companyFilter(req) }).session(session);
         if (!box) {
           throw Object.assign(new Error('A finished-goods batch linked to this challan no longer exists. No changes were committed.'), { statusCode: 409 });
         }
@@ -280,7 +281,7 @@ exports.markDelivered = async (req, res) => {
 
 exports.getAvailableBoxes = async (req, res) => {
   try {
-    const boxes = await FinishedBox.find({ quantityAvailable: { $gt: 0 }, qualityStatus: 'approved' })
+    const boxes = await FinishedBox.find({ ...companyFilter(req), quantityAvailable: { $gt: 0 }, qualityStatus: 'approved' })
       .populate('customerId', 'name')
       .sort({ createdAt: 1 })
       .lean();
@@ -293,7 +294,7 @@ exports.getAvailableBoxes = async (req, res) => {
 
 exports.getDispatches = async (req, res) => {
   try {
-    const filter = buildDateRangeFilter(req.query.from, req.query.to, 'dispatchDate');
+    const filter = { ...buildDateRangeFilter(req.query.from, req.query.to, 'dispatchDate'), ...companyFilter(req) };
     if (req.query.customerId) {
       if (!mongoose.isValidObjectId(req.query.customerId)) return res.status(400).json({ message: 'Invalid customer ID.' });
       filter.customerId = req.query.customerId;
@@ -323,7 +324,7 @@ exports.updateFinishedGoodsQuality = async (req, res) => {
   try {
     let updatedBox;
     await session.withTransaction(async () => {
-      const box = await FinishedBox.findById(req.params.id).session(session);
+      const box = await FinishedBox.findOne({ _id: req.params.id, ...companyFilter(req) }).session(session);
       if (!box) throw Object.assign(new Error('Finished-goods batch not found.'), { statusCode: 404 });
       if (box.status === 'dispatched' || box.quantityAvailable !== box.quantityProduced) {
         throw Object.assign(new Error('Quality status cannot be changed after any quantity has been dispatched.'), { statusCode: 409 });
