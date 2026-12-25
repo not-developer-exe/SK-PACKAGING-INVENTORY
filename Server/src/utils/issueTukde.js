@@ -43,7 +43,7 @@ async function issueTukde({ req, session, tukdeId, weightKg, movementDate, movem
       remainingWeightKg: mongoose.Types.Decimal128.fromString(String(next)),
       status: next <= 1e-9 ? 'consumed' : 'partial'
     } },
-    { new: true, session }
+    { returnDocument: 'after', session }
   );
   if (!updated) {
     const error = new Error('Tukde ' + tukde.tukdeCode + ' stock changed during this entry. Refresh and try again.');
