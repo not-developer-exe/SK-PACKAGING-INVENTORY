@@ -30,7 +30,7 @@ async function request(method, path, body, config = {}) {
 
   // Only retry idempotent reads. A failed POST/PATCH must never be replayed
   // automatically because its first attempt may have committed a transaction.
-  const retries = method === 'GET' ? Math.max(0, Math.min(2, Number(config.retries ?? 2))) : 0;
+  const retries = method === 'GET' ? Math.max(0, Math.min(2, Number(config.retries ?? 1))) : 0;
   let response;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
@@ -41,7 +41,7 @@ async function request(method, path, body, config = {}) {
         signal: config.signal,
         body: body === undefined ? undefined : (isFormData(body) ? body : JSON.stringify(body))
       });
-      if (![502, 503, 504].includes(response.status) || attempt === retries) break;
+      if (![500, 502, 503, 504].includes(response.status) || attempt === retries) break;
       await wait(350 * (2 ** attempt));
     } catch (error) {
       if (error?.name === 'AbortError' || attempt === retries || !(error instanceof TypeError)) throw error;
