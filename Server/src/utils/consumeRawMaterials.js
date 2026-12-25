@@ -42,7 +42,7 @@ async function consumeRawMaterials({ req, session, consumptions = [], movementDa
     const updated = await RawMaterial.findOneAndUpdate(
       { _id: material._id, ...companyFilter(req), isActive: true, currentQty: { $gte: quantity } },
       { $inc: { currentQty: -quantity } },
-      { new: true, session }
+      { returnDocument: 'after', session }
     );
     if (!updated) {
       const error = new Error('Insufficient raw-material stock for ' + material.name + '. Available: ' + material.currentQty + ' ' + material.uom + '.');
