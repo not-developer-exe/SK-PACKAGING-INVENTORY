@@ -41,7 +41,7 @@ exports.receiveFacingMaterial = async (req, res) => {
     const existing = await FacingMaterialBatch.countDocuments().session(session);
     const seq = await Sequence.findOneAndUpdate({ _id: 'facing-material' },
       [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existing] }, existing] }, 1] } } }],
-      { new: true, upsert: true, session, updatePipeline: true });
+      { returnDocument: 'after', upsert: true, session, updatePipeline: true });
     const batchNumber = 'FM-' + String(seq.value).padStart(6, '0');
     const totalValue = Number((weight * rate).toFixed(2));
     const [batch] = await FacingMaterialBatch.create([{
@@ -289,7 +289,7 @@ exports.recordPasting = async (req, res) => {
     const existing = await PastingRun.countDocuments().session(session);
     const seq = await Sequence.findOneAndUpdate({ _id: 'pasting-run' },
       [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existing] }, existing] }, 1] } } }],
-      { new: true, upsert: true, session, updatePipeline: true });
+      { returnDocument: 'after', upsert: true, session, updatePipeline: true });
     const runNumber = 'PS-' + String(seq.value).padStart(6, '0');
     const rawConsumption = await consumeRawMaterials({
       req, session, consumptions: rawMaterialConsumptions, movementDate: date,
