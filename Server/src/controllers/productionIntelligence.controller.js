@@ -6,9 +6,13 @@ const Invoice = require('../models/Invoice.model');
 const ReelUnit = require('../models/ReelUnit.model');
 const { buildDateRangeFilter } = require('../utils/dateFilters');
 
+const companyFilter = req => req.companyKey === 'nsb-industrial-solutions'
+  ? { companyKey: 'nsb-industrial-solutions' }
+  : { $or: [{ companyKey: 'sk-packaging' }, { companyKey: { $exists: false } }] };
+
 exports.performance = async (req, res) => {
   try {
-    const runs = await ProductionRun.find({ ...buildDateRangeFilter(req.query.from, req.query.to, 'runDate'), status: { $ne: 'voided' } })
+    const runs = await ProductionRun.find({ ...buildDateRangeFilter(req.query.from, req.query.to, 'runDate'), ...companyFilter(req), status: { $ne: 'voided' } })
       .select('machineName shift operatorName totalInputWeightKg totalOutputWeightKg recoverableWasteKg processLossKg totalMaterialCost')
       .lean();
 
@@ -58,16 +62,16 @@ exports.trace = async (req, res) => {
     const key = String(req.query.batchNumber || '').trim();
     if (!key) return res.status(400).json({ message: 'Enter a finished-goods batch number.' });
 
-    const box = await FinishedBox.findOne({ batchNumber: key })
+    const box = await FinishedBox.findOne({ batchNumber: key, ...companyFilter(req) })
       .populate('customerId', 'name')
       .populate('productionPlanId', 'planNumber dueDate plannedBoxes completedBoxes')
       .lean();
     if (!box) return res.status(404).json({ message: 'Finished-goods batch not found.' });
 
-    const sheet = await CorrugatedSheet.findById(box.sourceSheetId).lean();
-    const run = sheet ? await ProductionRun.findById(sheet.productionRunId).lean() : null;
+    const sheet = await CorrugatedSheet.findOne({ _id: box.sourceSheetId, ...companyFilter(req) }).lean();
+    const run = sheet ? await ProductionRun.findOne({ _id: sheet.productionRunId, ...companyFilter(req) }).lean() : null;
     const reels = run?.inputReels?.length
-      ? await ReelUnit.find({ _id: { $in: run.inputReels.map((item) => item.reelId) } })
+      ? await ReelUnit.find({ _id: { $in: run.inputReels.map((item) => item.reelId) }, ...companyFilter(req) })
         .select('reelCode sourceType batchReference inwardReceiptId openingStockAdjustmentId supplierId originalWeightKg remainingWeightKg status reelWidthInches bf gsm quality')
         .populate('inwardReceiptId', 'receiptNumber receiptDate invoiceReference')
         .populate('openingStockAdjustmentId', 'adjustmentNumber adjustmentDate')
@@ -75,12 +79,12 @@ exports.trace = async (req, res) => {
         .lean()
       : [];
 
-    const dispatches = await Dispatch.find({ 'boxes.boxId': box._id })
+    const dispatches = await Dispatch.find({ 'boxes.boxId': box._id, ...companyFilter(req) })
       .select('challanNumber dispatchDate boxes vehicleNumber driverName status deliveredAt deliveredBy deliveryNotes cancelledAt cancelledBy cancellationReason')
       .populate('deliveredBy', 'name')
       .populate('cancelledBy', 'name')
       .lean();
-    const invoices = await Invoice.find({ dispatchId: { $in: dispatches.map((dispatch) => dispatch._id) } })
+    const invoices = await Invoice.find({ dispatchId: { $in: dispatches.map((dispatch) => dispatch._id) }, ...companyFilter(req) })
       .select('invoiceNumber invoiceDate grandTotal balanceDue status')
       .lean();
 
