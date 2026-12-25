@@ -110,9 +110,9 @@ exports.cancelInvoice = async (req, res) => {
       if ((target.payments || []).length || Math.abs(Number(target.balanceDue || 0) - Number(target.grandTotal || 0)) > 0.005) {
         throw Object.assign(new Error('This invoice has payment allocations. A credit-note/refund workflow is required; it cannot be cancelled directly.'), { statusCode: 409 });
       }
-      const dispatch = await Dispatch.findOne({ _id: target.dispatchId, companyKey: currentCompanyKey(req) }).session(session);
+      const dispatch = await Dispatch.findOne({ _id: target.dispatchId, ...invoiceBusinessFilter(req) }).session(session);
       if (dispatch?.status === 'delivered') throw Object.assign(new Error('A delivered dispatch cannot be cancelled through this workflow.'), { statusCode: 409 });
-      const party = await Party.findOne({ _id: target.customerId, companyKey: currentCompanyKey(req) }).session(session);
+      const party = await Party.findOne({ _id: target.customerId, ...invoiceBusinessFilter(req) }).session(session);
       if (!party) throw Object.assign(new Error('Linked customer ledger was not found. No changes were made.'), { statusCode: 409 });
       const ledgerEntry = party.ledger.find(entry => entry.type === 'Tax Invoice' && entry.ref === target.invoiceNumber && (entry.workspaceKey || 'regular') === (target.workspaceKey || 'regular'));
       if (!ledgerEntry) throw Object.assign(new Error('Matching invoice entry was not found in the customer ledger. Reconcile the ledger before cancelling.'), { statusCode: 409 });
@@ -161,7 +161,7 @@ exports.getUninvoicedDispatches = async (req, res) => {
     }
 
     const [dispatches, billed] = await Promise.all([
-      Dispatch.find({ customerId, companyKey: currentCompanyKey(req), status: { $ne: 'cancelled' } }).populate('boxes.boxId').sort({ createdAt: -1 }).lean(),
+      Dispatch.find({ customerId, ...invoiceBusinessFilter(req), status: { $ne: 'cancelled' } }).populate('boxes.boxId').sort({ createdAt: -1 }).lean(),
       Invoice.find({ customerId, ...invoiceBusinessFilter(req) }).select('dispatchId').lean()
     ]);
     const billedIds = new Set(billed.map((invoice) => String(invoice.dispatchId)));
@@ -229,8 +229,8 @@ exports.createInvoice = async (req, res) => {
     await session.withTransaction(async () => {
       // Keep all operations on the transaction session sequential.
       const companyKey = currentCompanyKey(req);
-      const customer = await Party.findOne({ _id: customerId, companyKey }).session(session);
-      const dispatch = await Dispatch.findOne({ _id: dispatchId, customerId, companyKey }).session(session);
+      const customer = await Party.findOne({ _id: customerId, ...invoiceBusinessFilter(req) }).session(session);
+      const dispatch = await Dispatch.findOne({ _id: dispatchId, customerId, ...invoiceBusinessFilter(req) }).session(session);
       const existingInvoice = await Invoice.findOne({ dispatchId, ...invoiceBusinessFilter(req) }).session(session);
 
       if (!customer || customer.isActive === false || !['Customer', 'Both'].includes(customer.type)) {
@@ -272,7 +272,7 @@ exports.createInvoice = async (req, res) => {
         invoicedByBox.set(key, (invoicedByBox.get(key) || 0) + item.quantity);
       }
 
-      const finishedBoxes = await FinishedBox.find({ _id: { $in: [...invoicedByBox.keys()] }, companyKey }).session(session);
+      const finishedBoxes = await FinishedBox.find({ _id: { $in: [...invoicedByBox.keys()] }, ...invoiceBusinessFilter(req) }).session(session);
       const finishedBoxById = new Map(finishedBoxes.map((box) => [String(box._id), box]));
       const invoiceItems = cleanItems.map((item) => {
         const box = finishedBoxById.get(String(item.boxId));
@@ -366,7 +366,7 @@ exports.issueDraftInvoice = async (req, res) => {
       if (!invoice) throw Object.assign(new Error('Invoice not found.'), { statusCode: 404 });
       if (invoice.status !== 'Draft') throw Object.assign(new Error('Only a draft can be issued.'), { statusCode: 409 });
       const companyKey = currentCompanyKey(req);
-      const customer = await Party.findOne({ _id: invoice.customerId, companyKey }).session(session);
+      const customer = await Party.findOne({ _id: invoice.customerId, ...invoiceBusinessFilter(req) }).session(session);
       if (!customer) throw Object.assign(new Error('Customer ledger was not found.'), { statusCode: 409 });
       const dateOnly = new Date(new Date(invoice.invoiceDate).getTime() + 330 * 60000).toISOString().slice(0, 10);
       const invoiceNumber = await nextInvoiceNumber(companyKey, invoice.workspaceKey || 'regular', dateOnly, session);
