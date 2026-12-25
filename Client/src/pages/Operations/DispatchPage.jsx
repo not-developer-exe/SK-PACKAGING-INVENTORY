@@ -6,8 +6,6 @@ import { toLocalDateInput } from '../../lib/date';
 import PortalDialog from '../../components/PortalDialog';
 import { partiesService } from '../../services/partiesService';
 import { Truck, Plus, Trash2, Loader2, FileText, Printer, Download, X, Ban } from 'lucide-react';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 
 export default function DispatchPage() {
   const { user } = useAuth();
@@ -162,6 +160,12 @@ export default function DispatchPage() {
     
     setIsDownloading(true);
     try {
+      // Load PDF-only dependencies on demand so routine dispatch work does not
+      // download the PDF renderer until a user actually downloads a challan.
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf')
+      ]);
       const canvas = await html2canvas(element, { scale: 2, useCORS: true });
       const imgData = canvas.toDataURL('image/png');
       const pdf = new jsPDF('p', 'mm', 'a4');
