@@ -5,13 +5,15 @@ const Party = require('../models/Party.model');
 const { buildDateRangeFilter } = require('../utils/dateFilters');
 const { reconcileSalesDispatch } = require('../utils/salesDispatchReconciliation');
 
+const companyFilter = req => req.companyKey === 'nsb-industrial-solutions'
+  ? { companyKey: 'nsb-industrial-solutions' }
+  : { $or: [{ companyKey: 'sk-packaging' }, { companyKey: { $exists: false } }] };
+
 exports.getSalesDispatchReconciliation = async (req, res) => {
   try {
     const dateFilter = buildDateRangeFilter(req.query.from, req.query.to, 'dispatchDate');
-    const dispatchFilter = {
-      ...dateFilter,
-      $or: [{ companyKey: 'sk-packaging' }, { companyKey: { $exists: false } }]
-    };
+    const scope = companyFilter(req);
+    const dispatchFilter = { ...dateFilter, ...scope };
     if (req.query.customerId) {
       if (!mongoose.isValidObjectId(req.query.customerId)) {
         return res.status(400).json({ message: 'Invalid customer ID.' });
@@ -25,11 +27,11 @@ exports.getSalesDispatchReconciliation = async (req, res) => {
       .lean();
     const dispatchIds = dispatches.map((dispatch) => dispatch._id);
     const invoices = dispatchIds.length
-      ? await Invoice.find({ dispatchId: { $in: dispatchIds } }).populate('customerId', 'name').lean()
+      ? await Invoice.find({ dispatchId: { $in: dispatchIds }, ...scope }).populate('customerId', 'name').lean()
       : [];
     const customerIds = [...new Set(invoices.map((invoice) => String(invoice.customerId?._id || invoice.customerId)).filter(Boolean))];
     const parties = customerIds.length
-      ? await Party.find({ _id: { $in: customerIds } }).select('name ledger').lean()
+      ? await Party.find({ _id: { $in: customerIds }, ...scope }).select('name ledger').lean()
       : [];
     const result = reconcileSalesDispatch({ dispatches, invoices, parties });
     return res.json({
