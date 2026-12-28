@@ -463,6 +463,7 @@ async function reverseRotary(req, session, batch, reason) {
 }
 
 async function reverseRs(req, session, batch, reason) {
+  if (batch.dieCutDate) throw fail('Reverse Die-cutting before reversing RS.');
   if (!['stitching_pending', 'die_cutting_pending'].includes(batch.status)) {
     throw fail('RS can only be reversed before the next finishing stage is completed. Reverse downstream work first.');
   }
@@ -684,6 +685,7 @@ exports.updateJob = async (req, res) => {
         if (Number(job.dieCutOutputQty) + Number(job.dieCutRejectedQty) !== Number(job.rsOutputQty)) throw fail('Die-cut good output plus rejects must equal RS output.', 400);
       }
       if (stage === 'rs' && (body.rsOutputQty !== undefined || body.rsRejectedQty !== undefined)) {
+        if (job.dieCutDate) throw fail('Reverse Die-cutting before correcting RS quantities.');
         if (!['stitching_pending', 'die_cutting_pending'].includes(job.status)) throw fail('RS quantities can only be corrected before the next finishing stage is completed.');
         if (Number(job.rsOutputQty) + Number(job.rsRejectedQty) !== Number(job.quantityAtRotary)) throw fail('RS good output plus rejects must equal the Rotary input quantity.', 400);
       }
