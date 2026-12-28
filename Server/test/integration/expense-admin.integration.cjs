@@ -1520,3 +1520,110 @@ test('S.K financial reports and dispatch reject NSB-only records', async () => {
     ]);
   }
 });
+
+
+test('factory WIP routes regular and die-cut boxes through the correct finishing stages', async () => {
+  const customer = await Party.create({ name: 'Construction Workflow Customer', type: 'Customer', city: 'Gwalior', stateCode: '23' });
+  const date = '2026-12-28';
+  const createdBatchIds = [];
+  const finishedIds = [];
+  const sourceSheetId = () => new mongoose.Types.ObjectId();
+
+  const createWip = async ({ constructionType = 'regular', jointType = 'stitched', dieReference = '' } = {}) => {
+    const batch = await BoxProductionBatch.create({
+      companyKey: 'sk-packaging',
+      batchNumber: 'WIP-CONSTRUCTION-' + new mongoose.Types.ObjectId().toString().slice(-8),
+      customerId: customer._id,
+      itemName: constructionType === 'die_cut' ? 'Die-cut Test Box' : 'Regular Test Box',
+      ply: 5,
+      dimensions: { length: 12, width: 8, height: 6 },
+      sourceSheetId: sourceSheetId(),
+      constructionType,
+      jointType,
+      dieReference,
+      quantityAtRotary: 10,
+      rotaryDate: new Date(date + 'T00:00:00+05:30'),
+      rotaryOperator: 'Rotary integration operator',
+      rotaryMachine: 'Rotary-1',
+      materialCost: 1000,
+      costBreakdown: { totalCost: 1000 },
+      recordedBy: (await User.findOne({ role: 'admin' }))._id
+    });
+    createdBatchIds.push(batch._id);
+    return batch;
+  };
+
+  const recordRs = async batch => {
+    const response = await api('/api/factory-stages/' + batch._id + '/rs', {
+      method: 'POST',
+      body: { processDate: date, operatorName: 'RS integration operator', machineName: 'RS-1', outputQuantity: 9, rejectedQuantity: 1, notes: '' }
+    });
+    assert.equal(response.status, 200, response.data.message);
+    return BoxProductionBatch.findById(batch._id);
+  };
+  const recordStitching = async batch => {
+    const response = await api('/api/factory-stages/' + batch._id + '/stitching', {
+      method: 'POST',
+      body: { processDate: date, operatorName: 'Stitching integration operator', machineName: 'Stitch-1', outputQuantity: 7, rejectedQuantity: 2, notes: '' }
+    });
+    assert.equal(response.status, 201, response.data.message);
+    finishedIds.push(response.data.finished._id);
+    return response;
+  };
+
+  try {
+    const regular = await createWip();
+    let response = await recordRs(regular);
+    assert.equal(response.status, 'stitching_pending');
+    await recordStitching(regular);
+    const regularFinished = await FinishedBox.findOne({ factoryBatchId: regular._id });
+    assert.equal(regularFinished.constructionType, 'regular');
+    assert.equal(regularFinished.jointType, 'stitched');
+
+    const dieCutLocking = await createWip({ constructionType: 'die_cut', jointType: 'locking', dieReference: 'DIE-LOCK-01' });
+    response = await recordRs(dieCutLocking);
+    assert.equal(response.status, 'die_cutting_pending');
+    const queue = await api('/api/factory-stages/die-cutting/ready');
+    assert.equal(queue.status, 200);
+    assert.ok(queue.data.batches.some(row => String(row._id) === String(dieCutLocking._id)));
+    const dieResponse = await api('/api/factory-stages/' + dieCutLocking._id + '/die-cutting', {
+      method: 'POST',
+      body: { processDate: date, operatorName: 'Die operator', machineName: 'Die-1', outputQuantity: 8, rejectedQuantity: 1, notes: '' }
+    });
+    assert.equal(dieResponse.status, 201, dieResponse.data.message);
+    finishedIds.push(dieResponse.data.finished._id);
+    const lockingFinished = await FinishedBox.findById(dieResponse.data.finished._id);
+    assert.equal(lockingFinished.constructionType, 'die_cut');
+    assert.equal(lockingFinished.jointType, 'locking');
+    assert.equal(lockingFinished.dieReference, 'DIE-LOCK-01');
+    assert.equal(lockingFinished.quantityProduced, 8);
+
+    const dieCutStitched = await createWip({ constructionType: 'die_cut', jointType: 'stitched', dieReference: 'DIE-STITCH-02' });
+    response = await recordRs(dieCutStitched);
+    assert.equal(response.status, 'die_cutting_pending');
+    const dieThenStitch = await api('/api/factory-stages/' + dieCutStitched._id + '/die-cutting', {
+      method: 'POST',
+      body: { processDate: date, operatorName: 'Die operator', machineName: 'Die-1', outputQuantity: 8, rejectedQuantity: 1, notes: '' }
+    });
+    assert.equal(dieThenStitch.status, 201, dieThenStitch.data.message);
+    assert.equal(dieThenStitch.data.batch.status, 'stitching_pending');
+    const stitchedFinal = await api('/api/factory-stages/' + dieCutStitched._id + '/stitching', {
+      method: 'POST',
+      body: { processDate: date, operatorName: 'Stitching integration operator', machineName: 'Stitch-1', outputQuantity: 6, rejectedQuantity: 2, notes: '' }
+    });
+    assert.equal(stitchedFinal.status, 201, stitchedFinal.data.message);
+    finishedIds.push(stitchedFinal.data.finished._id);
+    assert.equal(stitchedFinal.data.factoryBatch.stitchingInputQty, 8);
+    const dieStitchedFinished = await FinishedBox.findById(stitchedFinal.data.finished._id);
+    assert.equal(dieStitchedFinished.constructionType, 'die_cut');
+    assert.equal(dieStitchedFinished.jointType, 'stitched');
+    assert.equal(dieStitchedFinished.dieReference, 'DIE-STITCH-02');
+    assert.ok(dieStitchedFinished.dieCutDate);
+    assert.ok(dieStitchedFinished.stitchingDate);
+  } finally {
+    await StockMovement.deleteMany({ referenceId: { $in: finishedIds } });
+    await FinishedBox.deleteMany({ _id: { $in: finishedIds } });
+    await BoxProductionBatch.deleteMany({ _id: { $in: createdBatchIds } });
+    await Party.deleteOne({ _id: customer._id });
+  }
+});

@@ -37,6 +37,9 @@ export default function ConversionPage() {
   const [boxesProduced, setBoxesProduced] = useState('');
   const [rotaryOperator, setRotaryOperator] = useState('');
   const [rotaryMachine, setRotaryMachine] = useState('');
+  const [constructionType, setConstructionType] = useState('regular');
+  const [jointType, setJointType] = useState('stitched');
+  const [dieReference, setDieReference] = useState('');
 
   const fetchData = async (dateParams = {}) => {
     try {
@@ -82,6 +85,7 @@ export default function ConversionPage() {
         sheetId,
         productSpecificationId: productSpecificationId || undefined,
         productionPlanId: productionPlanId || undefined,
+        constructionType, jointType, dieReference,
         conversionDate,
         sheetsConsumed: Number(sheetsConsumed),
         customerId,
@@ -111,6 +115,7 @@ export default function ConversionPage() {
       setBoxesProduced('');
       setRotaryOperator('');
       setRotaryMachine('');
+      setConstructionType('regular'); setJointType('stitched'); setDieReference('');
       setRawMaterialConsumptions([]);
       setLabourCost('');
       setOtherConversionCost('');
@@ -172,6 +177,9 @@ export default function ConversionPage() {
                 setCustomerId(plan.customerId?._id || plan.customerId);
                 setItemName(plan.itemName);
                 setDimensions({ length: String(plan.dimensions.length), width: String(plan.dimensions.width), height: String(plan.dimensions.height) });
+                setConstructionType(plan.constructionType || 'regular');
+                setJointType(plan.jointType || 'stitched');
+                setDieReference(plan.dieReference || '');
                 const specId = plan.productSpecificationId?._id || plan.productSpecificationId || '';
                 setProductSpecificationId(specId);
               }
@@ -191,6 +199,9 @@ export default function ConversionPage() {
                 setCustomerId(product.customerId?._id || product.customerId);
                 setItemName(product.productName);
                 setDimensions({ length: String(product.dimensions.length), width: String(product.dimensions.width), height: String(product.dimensions.height) });
+                setConstructionType(product.constructionType || 'regular');
+                setJointType(product.jointType || 'stitched');
+                setDieReference(product.dieReference || '');
               }
             }} className="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2.5 text-sm">
               <option value="">Manual conversion (without BOM)</option>
@@ -202,6 +213,23 @@ export default function ConversionPage() {
             })()}
           </div>
           
+          <div className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-blue-100 bg-blue-50/50 p-4 sm:grid-cols-3">
+            <div className="sm:col-span-3"><h3 className="text-sm font-semibold text-blue-900">Box construction details</h3><p className="mt-1 text-xs text-slate-500">Saved BOM or production plan values are locked here. For manual production, select the correct construction and joint.</p></div>
+            <label className="text-sm font-medium text-slate-700">Construction type *
+              <select required disabled={Boolean(productSpecificationId || productionPlanId)} value={constructionType} onChange={e => { setConstructionType(e.target.value); setJointType(e.target.value === 'die_cut' ? 'locking' : 'stitched'); if (e.target.value !== 'die_cut') setDieReference(''); }} className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm">
+                <option value="regular">Regular</option><option value="die_cut">Die-cut</option>
+              </select>
+            </label>
+            <label className="text-sm font-medium text-slate-700">Joint type *
+              <select required disabled={Boolean(productSpecificationId || productionPlanId)} value={jointType} onChange={e => setJointType(e.target.value)} className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm">
+                {(constructionType === 'die_cut' ? ['locking','glued','stitched'] : ['stitched']).map(value => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}
+              </select>
+            </label>
+            {constructionType === 'die_cut' ? <label className="text-sm font-medium text-slate-700">Die reference *
+              <input required disabled={Boolean(productSpecificationId || productionPlanId)} maxLength={100} value={dieReference} onChange={e => setDieReference(e.target.value)} placeholder="e.g. DC-APPLE-04" className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm"/>
+            </label> : <div className="flex items-end text-xs text-slate-500">Regular boxes follow the existing stitching route.</div>}
+          </div>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">Customer *</label>

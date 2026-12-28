@@ -47,6 +47,14 @@ const fieldSets = {
     { key: 'stitchingOutputQty', label: 'Good stitched boxes', type: 'number', min: 1, step: 1 },
     { key: 'stitchingRejectedQty', label: 'Rejected quantity', type: 'number', min: 0, step: 1 },
     { key: 'stitchingNotes', label: 'Notes', type: 'text', maxLength: 500 }
+  ],
+  'die-cutting': [
+    { key: 'date', label: 'Die-cutting date', type: 'date', dateField: 'dieCutDate' },
+    { key: 'dieCutOperator', label: 'Operator', type: 'text', maxLength: 100 },
+    { key: 'dieCutMachine', label: 'Machine / line', type: 'text', maxLength: 100 },
+    { key: 'dieCutOutputQty', label: 'Good die-cut output', type: 'number', min: 1, step: 1 },
+    { key: 'dieCutRejectedQty', label: 'Rejected quantity', type: 'number', min: 0, step: 1 },
+    { key: 'dieCutNotes', label: 'Notes', type: 'text', maxLength: 500 }
   ]
 };
 

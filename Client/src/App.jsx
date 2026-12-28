@@ -475,6 +475,7 @@ export default function App() {
           <Route path="operations/printing" element={<RequirePermission permission="reelCutting.view"><FactoryPageShell><PrintingPage /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/rs" element={<RequirePermission permission="conversion.view"><FactoryPageShell><FactoryStagePage stage="rs" /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/stitching" element={<RequirePermission permission="conversion.view"><FactoryPageShell><FactoryStagePage stage="stitching" /></FactoryPageShell></RequirePermission>} />
+          <Route path="operations/die-cutting" element={<RequirePermission permission="conversion.view"><FactoryPageShell><FactoryStagePage stage="die-cutting" /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/pasting" element={<RequirePermission permission="pasting.view"><FactoryPageShell><SheetPastingPage /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/production-intelligence" element={<RequirePermission permission="production.view"><FactoryPageShell><ProductionIntelligencePage /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/conversion" element={<RequirePermission permission="conversion.view"><FactoryPageShell><ConversionPage /></FactoryPageShell></RequirePermission>} />
