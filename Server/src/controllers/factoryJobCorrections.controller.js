@@ -463,8 +463,8 @@ async function reverseRotary(req, session, batch, reason) {
 }
 
 async function reverseRs(req, session, batch, reason) {
-  if (batch.status !== 'stitching_pending') {
-    throw fail('RS can only be reversed before Stitching is completed. Reverse Stitching first.');
+  if (!['stitching_pending', 'die_cutting_pending'].includes(batch.status)) {
+    throw fail('RS can only be reversed before the next finishing stage is completed. Reverse downstream work first.');
   }
   batch.rsDate = undefined;
   batch.rsOperator = undefined;
@@ -643,7 +643,7 @@ exports.updateJob = async (req, res) => {
           const plan = await ProductionPlan.findOne({ _id: job.productionPlanId, ...companyFilter(req) }).session(session);
           if (!plan) throw fail('The linked production plan no longer exists.');
           const pending = await BoxProductionBatch.aggregate([
-            { $match: { ...companyFilter(req), productionPlanId: plan._id, status: { $in: ['rs_pending', 'stitching_pending'] }, _id: { $ne: job._id } } },
+            { $match: { ...companyFilter(req), productionPlanId: plan._id, status: { $in: ['rs_pending', 'stitching_pending', 'die_cutting_pending'] }, _id: { $ne: job._id } } },
             { $group: { _id: null, quantity: { $sum: '$quantityAtRotary' } } }
           ]).session(session);
           const reserved = Number(pending[0]?.quantity || 0);
@@ -684,7 +684,7 @@ exports.updateJob = async (req, res) => {
         if (Number(job.dieCutOutputQty) + Number(job.dieCutRejectedQty) !== Number(job.rsOutputQty)) throw fail('Die-cut good output plus rejects must equal RS output.', 400);
       }
       if (stage === 'rs' && (body.rsOutputQty !== undefined || body.rsRejectedQty !== undefined)) {
-        if (job.status !== 'stitching_pending') throw fail('RS quantities can only be corrected before Stitching is completed.');
+        if (!['stitching_pending', 'die_cutting_pending'].includes(job.status)) throw fail('RS quantities can only be corrected before the next finishing stage is completed.');
         if (Number(job.rsOutputQty) + Number(job.rsRejectedQty) !== Number(job.quantityAtRotary)) throw fail('RS good output plus rejects must equal the Rotary input quantity.', 400);
       }
       if (stage === 'stitching' && (body.stitchingOutputQty !== undefined || body.stitchingRejectedQty !== undefined)) {
@@ -695,8 +695,8 @@ exports.updateJob = async (req, res) => {
         }
         const dispatch = await Dispatch.findOne({ 'boxes.boxId': finished._id }).session(session);
         if (dispatch) throw fail('A Dispatch challan references this batch. Resolve it before editing Stitching.');
-        if (Number(job.stitchingOutputQty) + Number(job.stitchingRejectedQty) !== Number(job.rsOutputQty)) {
-          throw fail('Stitched good output plus rejects must equal the RS output quantity.', 400);
+        if (Number(job.stitchingOutputQty) + Number(job.stitchingRejectedQty) !== Number(job.constructionType === 'die_cut' ? job.dieCutOutputQty : job.rsOutputQty)) {
+          throw fail('Stitched good output plus rejects must equal the accepted upstream finishing quantity.', 400);
         }
         const oldGood = Number(finished.quantityProduced);
         const newGood = Number(job.stitchingOutputQty);
@@ -734,7 +734,7 @@ exports.updateJob = async (req, res) => {
         if (Number(job.rsOutputQty) + Number(job.rsRejectedQty) !== Number(job.quantityAtRotary)) throw fail('RS good output plus rejects must equal Rotary input.', 400);
       }
       if (stage === 'stitching' && (body.stitchingOutputQty !== undefined || body.stitchingRejectedQty !== undefined)) {
-        if (Number(job.stitchingOutputQty) + Number(job.stitchingRejectedQty) !== Number(job.rsOutputQty)) throw fail('Stitched good output plus rejects must equal RS output.', 400);
+        if (Number(job.stitchingOutputQty) + Number(job.stitchingRejectedQty) !== Number(job.constructionType === 'die_cut' ? job.dieCutOutputQty : job.rsOutputQty)) throw fail('Stitched good output plus rejects must equal accepted upstream output.', 400);
       }
       if (stage === 'die-cutting' && job.status === 'die_cut' && job.finishedBoxId) {
         const finishedMetadata = await FinishedBox.findOne({ _id: job.finishedBoxId, ...companyFilter(req) }).session(session);
