@@ -528,6 +528,55 @@ async function reverseStitching(req, session, batch, reason) {
   }, session);
 }
 
+async function reverseDieCutting(req, session, batch, reason) {
+  if (!['die_cut', 'stitching_pending'].includes(batch.status) || !batch.dieCutDate) {
+    throw fail('This batch has no completed Die-cutting record to reverse.');
+  }
+  if (batch.status === 'die_cut') {
+    const finished = await FinishedBox.findOne({ _id: batch.finishedBoxId, ...companyFilter(req) }).session(session);
+    if (!finished || finished.status !== 'available' || Number(finished.quantityAvailable) !== Number(finished.quantityProduced)) {
+      throw fail('Finished Goods have been dispatched or changed. Resolve downstream stock before reversing Die-cutting.');
+    }
+    const downstream = await Dispatch.findOne({ 'boxes.boxId': finished._id }).session(session);
+    if (downstream) throw fail('Dispatch challan ' + (downstream.challanNumber || '') + ' references this batch. Resolve it before reversing Die-cutting.');
+    if (batch.productionPlanId) {
+      const plan = await ProductionPlan.findOne({ _id: batch.productionPlanId, ...companyFilter(req) }).session(session);
+      if (!plan || Number(plan.completedBoxes) < Number(finished.quantityProduced)) throw fail('The linked production plan cannot be reconciled for this Die-cutting reversal.');
+      plan.completedBoxes = Math.max(0, Number(plan.completedBoxes) - Number(finished.quantityProduced));
+      plan.status = plan.completedBoxes >= plan.plannedBoxes ? 'completed' : plan.completedBoxes > 0 ? 'in_progress' : 'planned';
+      await plan.save({ session });
+    }
+    const count = Number(finished.quantityProduced);
+    finished.quantityAvailable = 0;
+    finished.status = 'voided';
+    finished.voidedAt = new Date();
+    finished.voidReason = reason;
+    finished.voidedBy = req.user?._id;
+    await finished.save({ session });
+    await logAdjustment(req, session, {
+      referenceId: finished._id, referenceModel: 'FinishedBox', itemType: 'finished_good',
+      quantityChange: -count, weightChangeKg: 0,
+      summary: finished.batchNumber + ' Finished Goods quantity reversed',
+      notes: 'Die-cutting job reversal. Reason: ' + reason
+    });
+    batch.finishedBoxId = null;
+  }
+  batch.dieCutDate = undefined;
+  batch.dieCutOperator = undefined;
+  batch.dieCutMachine = '';
+  batch.dieCutInputQty = 0;
+  batch.dieCutOutputQty = 0;
+  batch.dieCutRejectedQty = 0;
+  batch.dieCutNotes = '';
+  batch.status = 'die_cutting_pending';
+  await batch.save({ session });
+  await writeAuditLog(req, {
+    action: 'factory.die_cutting.reversed', entityType: 'BoxProductionBatch', entityId: batch._id, entityLabel: batch.batchNumber,
+    summary: 'Die-cutting was reversed for ' + batch.batchNumber + '.',
+    metadata: { reason, productionPlanId: batch.productionPlanId ? String(batch.productionPlanId) : null }
+  }, session);
+}
+
 const editConfig = {
   cutting: { Model: CutSheetBatch, date: 'cutDate', text: { notes: 1000 } },
   corrugation: { Model: ProductionRun, date: 'runDate', text: { operatorName: 100, machineName: 100 }, enums: { shift: ['Day', 'Night'] } },
@@ -535,7 +584,8 @@ const editConfig = {
   pasting: { Model: PastingRun, date: 'runDate', text: { operatorName: 100, machineName: 100, notes: 500 } },
   rotary: { Model: BoxProductionBatch, date: 'rotaryDate', text: { rotaryOperator: 100, rotaryMachine: 100 }, numbers: { quantityAtRotary: { min: 1, integer: true } } },
   rs: { Model: BoxProductionBatch, date: 'rsDate', text: { rsOperator: 100, rsMachine: 100, rsNotes: 500 }, numbers: { rsOutputQty: { min: 1, integer: true }, rsRejectedQty: { min: 0, integer: true } } },
-  stitching: { Model: BoxProductionBatch, date: 'stitchingDate', text: { stitchingOperator: 100, stitchingMachine: 100, stitchingNotes: 500 }, numbers: { stitchingOutputQty: { min: 1, integer: true }, stitchingRejectedQty: { min: 0, integer: true } } }
+  stitching: { Model: BoxProductionBatch, date: 'stitchingDate', text: { stitchingOperator: 100, stitchingMachine: 100, stitchingNotes: 500 }, numbers: { stitchingOutputQty: { min: 1, integer: true }, stitchingRejectedQty: { min: 0, integer: true } } },
+  'die-cutting': { Model: BoxProductionBatch, date: 'dieCutDate', text: { dieCutOperator: 100, dieCutMachine: 100, dieCutNotes: 500 }, numbers: { dieCutOutputQty: { min: 1, integer: true }, dieCutRejectedQty: { min: 0, integer: true } } }
 };
 
 exports.updateJob = async (req, res) => {
@@ -600,6 +650,39 @@ exports.updateJob = async (req, res) => {
           if (Number(plan.completedBoxes) + reserved + job.quantityAtRotary > Number(plan.plannedBoxes)) throw fail('Corrected Rotary quantity would exceed the remaining planned quantity.');
         }
       }
+      if (stage === 'die-cutting' && (body.dieCutOutputQty !== undefined || body.dieCutRejectedQty !== undefined)) {
+        if (!['die_cut', 'stitching_pending'].includes(job.status) || !job.dieCutDate) throw fail('Die-cutting quantities can only be corrected after Die-cutting is recorded.');
+        if (Number(job.dieCutOutputQty) + Number(job.dieCutRejectedQty) !== Number(job.rsOutputQty)) throw fail('Die-cut good output plus rejects must equal the RS output quantity.', 400);
+        if (job.status === 'die_cut' && job.finishedBoxId) {
+          const finished = await FinishedBox.findOne({ _id: job.finishedBoxId, ...companyFilter(req) }).session(session);
+          if (!finished || finished.status !== 'available' || Number(finished.quantityAvailable) !== Number(finished.quantityProduced)) throw fail('Finished Goods have changed or been dispatched. Die-cut quantities cannot be edited.');
+          const dispatch = await Dispatch.findOne({ 'boxes.boxId': finished._id }).session(session);
+          if (dispatch) throw fail('A Dispatch challan references this batch. Resolve it before editing Die-cutting.');
+          const oldGood = Number(finished.quantityProduced);
+          const newGood = Number(job.dieCutOutputQty);
+          const delta = newGood - oldGood;
+          if (job.productionPlanId && delta !== 0) {
+            const plan = await ProductionPlan.findOne({ _id: job.productionPlanId, ...companyFilter(req) }).session(session);
+            if (!plan || Number(plan.completedBoxes) + delta < 0 || Number(plan.completedBoxes) + delta > Number(plan.plannedBoxes)) throw fail('Corrected die-cut quantity would put the linked production plan outside its planned quantity.');
+            plan.completedBoxes = Number(plan.completedBoxes) + delta;
+            plan.status = plan.completedBoxes >= plan.plannedBoxes ? 'completed' : 'in_progress';
+            await plan.save({ session });
+          }
+          finished.quantityProduced = newGood;
+          finished.quantityAvailable = newGood;
+          const totalCost = Number(finished.costBreakdown?.totalCost ?? finished.materialCost ?? 0);
+          finished.costPerBox = newGood > 0 ? Number((totalCost / newGood).toFixed(4)) : 0;
+          finished.costBreakdown = { ...finished.costBreakdown, costPerBox: finished.costPerBox };
+          await finished.save({ session });
+          if (delta !== 0) await logAdjustment(req, session, {
+            referenceId: finished._id, referenceModel: 'FinishedBox', itemType: 'finished_good',
+            quantityChange: delta, weightChangeKg: 0,
+            summary: finished.batchNumber + ' corrected die-cut quantity',
+            notes: 'Die-cutting quantity correction. Reason: ' + reason
+          });
+        }
+        if (Number(job.dieCutOutputQty) + Number(job.dieCutRejectedQty) !== Number(job.rsOutputQty)) throw fail('Die-cut good output plus rejects must equal RS output.', 400);
+      }
       if (stage === 'rs' && (body.rsOutputQty !== undefined || body.rsRejectedQty !== undefined)) {
         if (job.status !== 'stitching_pending') throw fail('RS quantities can only be corrected before Stitching is completed.');
         if (Number(job.rsOutputQty) + Number(job.rsRejectedQty) !== Number(job.quantityAtRotary)) throw fail('RS good output plus rejects must equal the Rotary input quantity.', 400);
@@ -652,6 +735,17 @@ exports.updateJob = async (req, res) => {
       }
       if (stage === 'stitching' && (body.stitchingOutputQty !== undefined || body.stitchingRejectedQty !== undefined)) {
         if (Number(job.stitchingOutputQty) + Number(job.stitchingRejectedQty) !== Number(job.rsOutputQty)) throw fail('Stitched good output plus rejects must equal RS output.', 400);
+      }
+      if (stage === 'die-cutting' && job.status === 'die_cut' && job.finishedBoxId) {
+        const finishedMetadata = await FinishedBox.findOne({ _id: job.finishedBoxId, ...companyFilter(req) }).session(session);
+        if (!finishedMetadata || finishedMetadata.status !== 'available' || Number(finishedMetadata.quantityAvailable) !== Number(finishedMetadata.quantityProduced)) throw fail('Finished Goods have changed or been dispatched. Die-cutting details cannot be edited.');
+        const dispatch = await Dispatch.findOne({ 'boxes.boxId': finishedMetadata._id }).session(session);
+        if (dispatch) throw fail('A Dispatch challan references this Finished Goods batch. Resolve it before editing Die-cutting.');
+        finishedMetadata.manufacturedAt = job.dieCutDate;
+        finishedMetadata.dieCutDate = job.dieCutDate;
+        finishedMetadata.dieCutOperator = job.dieCutOperator;
+        finishedMetadata.dieCutMachine = job.dieCutMachine;
+        await finishedMetadata.save({ session });
       }
       if (stage === 'stitching') {
         if (job.status !== 'stitched' || !job.finishedBoxId) throw fail('Only completed Stitching jobs can be edited.');
@@ -727,6 +821,11 @@ exports.deleteJob = async (req, res) => {
         if (!job) throw fail('Stitching job not found.', 404);
         label = job.batchNumber;
         await reverseStitching(req, session, job, reason);
+      } else if (stage === 'die-cutting') {
+        const job = await BoxProductionBatch.findOne({ _id: id, ...companyFilter(req) }).session(session);
+        if (!job) throw fail('Die-cutting job not found.', 404);
+        label = job.batchNumber;
+        await reverseDieCutting(req, session, job, reason);
       } else {
         throw fail('This factory stage does not support corrections.', 400);
       }
