@@ -65,6 +65,18 @@ exports.receiveFacingMaterial = async (req, res) => {
   } finally { await session.endSession(); }
 };
 
+exports.getDieCutProductSpecifications = async (req, res) => {
+  try {
+    const products = await ProductSpecification.find({
+      ...companyFilter(req), isActive: true, constructionType: 'die_cut', ply: 3
+    }).populate('customerId', 'name').sort({ productName: 1 }).lean();
+    return res.json({ products });
+  } catch (error) {
+    console.error('[PASTING] Die-cut BOM lookup failed:', error.message);
+    return res.status(500).json({ message: 'Unable to load active die-cut product specifications.' });
+  }
+};
+
 exports.getFacingMaterial = async (req, res) => {
   const batches = await FacingMaterialBatch.find({ ...companyFilter(req) }).populate('sourcePartyId', 'name type').populate('stockLocationPartyId', 'name').populate('jobWorkerPartyId', 'name').sort({ inwardDate: -1, createdAt: -1 }).limit(1000).lean();
   return res.json({ batches });
