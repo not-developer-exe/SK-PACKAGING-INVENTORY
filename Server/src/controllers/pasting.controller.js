@@ -11,6 +11,7 @@ const Sequence = require('../models/Sequence.model');
 const writeAuditLog = require('../utils/writeAuditLog');
 const consumeRawMaterials = require('../utils/consumeRawMaterials');
 const JobWorkOrder = require('../models/JobWorkOrder.model');
+const DieCutRun = require('../models/DieCutRun.model');
 
 const num = (v) => Number(v?.toString?.() ?? v ?? 0);
 const dec = (v) => mongoose.Types.Decimal128.fromString(String(Number(v).toFixed(3)));
