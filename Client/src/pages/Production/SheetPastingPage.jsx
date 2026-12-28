@@ -27,7 +27,9 @@ export default function SheetPastingPage() {
   const refresh = async () => {
     setLoading(true);
     try {
-      const [allSheets, batches, printed, history, materials, specifications] = await Promise.all([pastingService.getAvailableTwoPlySheets(), pastingService.getFacingMaterial(), printingService.getPrintedBatches(), pastingService.getPastingRuns(), axiosClient.get('/raw-materials?activeOnly=true'), pastingService.getDieCutSpecifications()]);
+      const [allSheets, batches, printed, history, specifications] = await Promise.all([pastingService.getAvailableTwoPlySheets(), pastingService.getFacingMaterial(), printingService.getPrintedBatches(), pastingService.getPastingRuns(), pastingService.getDieCutSpecifications()]);
+      let materials = { data: { materials: [] } };
+      try { materials = await axiosClient.get('/raw-materials?activeOnly=true'); } catch { /* Raw-material issuing is optional for Pasting operators without raw-material access. */ }
       setSheets(allSheets.filter(s => Number(s.ply) === 2 && Number(s.sheetCount) > 0));
       setFacing(batches.filter(b => ['available','partial'].includes(b.status) && Number(b.remainingSheets) > 0));
       setPrintedBatches(printed);
