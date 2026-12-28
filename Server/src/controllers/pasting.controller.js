@@ -94,12 +94,13 @@ exports.updateFacingMaterial = async (req, res) => {
           Math.abs(num(batch.remainingWeightKg) - num(batch.receivedWeightKg)) > 0.01) {
         const e = new Error('This batch has already been partly or fully issued. Reverse downstream job-work / pasting first.'); e.statusCode = 409; throw e;
       }
-      const [pasting, jobWork] = await Promise.all([
+      const [pasting, printing, jobWork] = await Promise.all([
         PastingRun.findOne({ facingBatchId: batch._id, status: { $ne: 'voided' } }).session(session),
+        PrintedSheetBatch.findOne({ sourceFacingBatchId: batch._id, status: { $ne: 'voided' } }).session(session),
         JobWorkOrder.findOne({ inputBatchModel: 'FacingMaterialBatch', inputBatchId: batch._id, status: { $ne: 'cancelled' } }).session(session)
       ]);
-      if (pasting || jobWork) {
-        const e = new Error(pasting ? 'Pasting run ' + pasting.runNumber + ' depends on this batch.' : 'Job-work order ' + jobWork.orderNumber + ' depends on this batch. Reverse that job first.');
+      if (pasting || printing || jobWork) {
+        const e = new Error(pasting ? 'Pasting run ' + pasting.runNumber + ' depends on this batch.' : printing ? 'Printing batch ' + printing.batchNumber + ' depends on this Duplex stock. Reverse that Printing job first.' : 'Job-work order ' + jobWork.orderNumber + ' depends on this batch. Reverse that job first.');
         e.statusCode = 409; throw e;
       }
       const supplier = await Party.findOne({ _id: body.supplierId, isActive: { $ne: false }, ...companyFilter(req), type: { $in: ['Supplier', 'Both'] } }).session(session);
@@ -167,12 +168,13 @@ exports.reverseFacingMaterial = async (req, res) => {
           Math.abs(num(batch.remainingWeightKg) - num(batch.receivedWeightKg)) > 0.01) {
         const e = new Error('This batch has already been partly or fully issued. Reverse downstream job-work / pasting first.'); e.statusCode = 409; throw e;
       }
-      const [pasting, jobWork] = await Promise.all([
+      const [pasting, printing, jobWork] = await Promise.all([
         PastingRun.findOne({ facingBatchId: batch._id, status: { $ne: 'voided' } }).session(session),
+        PrintedSheetBatch.findOne({ sourceFacingBatchId: batch._id, status: { $ne: 'voided' } }).session(session),
         JobWorkOrder.findOne({ inputBatchModel: 'FacingMaterialBatch', inputBatchId: batch._id, status: { $ne: 'cancelled' } }).session(session)
       ]);
-      if (pasting || jobWork) {
-        const e = new Error(pasting ? 'Pasting run ' + pasting.runNumber + ' depends on this batch.' : 'Job-work order ' + jobWork.orderNumber + ' depends on this batch. Reverse that job first.');
+      if (pasting || printing || jobWork) {
+        const e = new Error(pasting ? 'Pasting run ' + pasting.runNumber + ' depends on this batch.' : printing ? 'Printing batch ' + printing.batchNumber + ' depends on this Duplex stock. Reverse that Printing job first.' : 'Job-work order ' + jobWork.orderNumber + ' depends on this batch. Reverse that job first.');
         e.statusCode = 409; throw e;
       }
       label = batch.batchNumber;
