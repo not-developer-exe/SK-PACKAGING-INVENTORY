@@ -14,7 +14,8 @@ const stages = [
   ['pasting', 'pasting.record'],
   ['rotary', 'conversion.record'],
   ['rs', 'conversion.record'],
-  ['stitching', 'conversion.record']
+  ['stitching', 'conversion.record'],
+  ['die-cutting', 'conversion.record']
 ];
 for (const [stage, permission] of stages) {
   router.patch('/' + stage + '/:id', requirePermission(permission), (req, res, next) => {
