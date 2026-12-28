@@ -193,3 +193,8 @@ exports.recordPrinting = async (req, res) => {
     await session.endSession();
   }
 };
+
+exports.recordDuplexPrinting = (req, res) => {
+  req.body = { ...(req.body || {}), sourceType: 'duplex' };
+  return exports.recordPrinting(req, res);
+};
