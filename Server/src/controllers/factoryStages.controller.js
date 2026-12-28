@@ -58,7 +58,7 @@ exports.recordDieCutting = async (req, res) => {
     await session.withTransaction(async () => {
       const batch = await BoxProductionBatch.findOne({ _id: req.params.id, ...companyFilter(req), status: 'die_cutting_pending', constructionType: 'die_cut' }).session(session);
       if (!batch) { const error = new Error('This batch is no longer waiting for die-cutting. Refresh the queue.'); error.statusCode = 409; throw error; }
-      const inputQuantity = Number(batch.constructionType === 'die_cut' ? batch.dieCutOutputQty : batch.rsOutputQty);
+      const inputQuantity = Number(batch.rsOutputQty);
       if (outputQuantity + rejectedQuantity !== inputQuantity) {
         const error = new Error('Good die-cut output plus rejected quantity must account for the full RS batch (' + inputQuantity + ').'); error.statusCode = 400; throw error;
       }
@@ -221,7 +221,7 @@ exports.recordStitching = async (req, res) => {
       const batch = await BoxProductionBatch.findOne({ _id: req.params.id, ...companyFilter(req), status: 'stitching_pending' }).session(session);
       if (!batch) { const error = new Error('This batch is no longer waiting for stitching. Refresh the queue.'); error.statusCode = 409; throw error; }
       if (batch.constructionType === 'die_cut' && !batch.dieCutDate) { const error = new Error('Complete die-cutting before stitching this die-cut box.'); error.statusCode = 409; throw error; }
-      const inputQuantity = Number(batch.rsOutputQty);
+      const inputQuantity = Number(batch.constructionType === 'die_cut' ? batch.dieCutOutputQty : batch.rsOutputQty);
       if (outputQuantity + rejectedQuantity !== inputQuantity) {
         const error = new Error('Finished boxes plus rejected quantity must account for the full RS batch (' + inputQuantity + ').'); error.statusCode = 400; throw error;
       }
