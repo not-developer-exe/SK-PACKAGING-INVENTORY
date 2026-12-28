@@ -473,7 +473,7 @@ export default function App() {
           <Route path="inventory/inwards" element={<Navigate to="/inventory/inward" replace />} />
           <Route path="inventory/ledger" element={<RequirePermission permission="stock.view"><StockLedgerPage /></RequirePermission>} />
           <Route path="operations/production" element={<RequirePermission permission="production.view"><FactoryPageShell><ProductionPage /></FactoryPageShell></RequirePermission>} />
-          <Route path="operations/printing" element={<RequirePermission permission="reelCutting.view"><FactoryPageShell><PrintingPage /></FactoryPageShell></RequirePermission>} />
+          <Route path="operations/printing" element={<RequirePermission anyOf={["reelCutting.view", "pasting.view"]}><FactoryPageShell><PrintingPage /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/rs" element={<RequirePermission permission="conversion.view"><FactoryPageShell><FactoryStagePage stage="rs" /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/stitching" element={<RequirePermission permission="conversion.view"><FactoryPageShell><FactoryStagePage stage="stitching" /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/die-cutting" element={<RequirePermission permission="conversion.view"><FactoryPageShell><DieCuttingPage /></FactoryPageShell></RequirePermission>} />
