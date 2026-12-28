@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const ProductSpecification = require('../models/ProductSpecification.model');
 const Party = require('../models/Party.model');
 const writeAuditLog = require('../utils/writeAuditLog');
+const { normalizeBoxConstruction } = require('../utils/boxConstruction');
 
 function normalizePayload(body = {}) {
   const productName = typeof body.productName === 'string' ? body.productName.trim() : '';
@@ -30,7 +31,9 @@ function normalizePayload(body = {}) {
     error.statusCode = 400;
     throw error;
   }
+  const construction = normalizeBoxConstruction(body);
   return {
+    ...construction,
     customerId: body.customerId,
     productName,
     ply: numeric.ply,
@@ -76,7 +79,7 @@ exports.createProductSpecification = async (req, res) => {
       entityId: product._id,
       entityLabel: product.productName,
       summary: 'Product specification created: ' + product.productName,
-      metadata: { customerId: String(customer._id), ply: product.ply, sheetsPerBox: product.sheetsPerBox, expectedKgPerBox: product.expectedKgPerBox.toString() }
+      metadata: { customerId: String(customer._id), ply: product.ply, constructionType: product.constructionType, jointType: product.jointType, dieReference: product.dieReference, sheetsPerBox: product.sheetsPerBox, expectedKgPerBox: product.expectedKgPerBox.toString() }
     });
     await product.populate('customerId', 'name');
     return res.status(201).json({ product });
