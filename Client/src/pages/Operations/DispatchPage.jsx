@@ -274,7 +274,7 @@ export default function DispatchPage() {
                         <option value="">Select box batch...</option>
                         {customerBoxes.map(b => (
                           <option key={b._id} value={b._id}>
-                            {b.batchNumber} - {b.itemName} ({b.quantityAvailable} available)
+                            {b.batchNumber} - {b.itemName} · {b.constructionType === 'die_cut' ? 'Die-cut' : 'Regular'} / {b.jointType || 'stitched'}{b.dieReference ? ' · Die ' + b.dieReference : ''} ({b.quantityAvailable} available)
                           </option>
                         ))}
                       </select>
