@@ -54,7 +54,7 @@ export default function FactoryStagePage({ stage = 'rs' }) {
   useEffect(() => { load(); }, [stage]);
 
   const selected = useMemo(() => batches.find(row => row._id === form.batchId), [batches, form.batchId]);
-  const requiredInput = selected ? Number(rsStage ? selected.quantityAtRotary : selected.rsOutputQty) : 0;
+  const requiredInput = selected ? Number(rsStage ? selected.quantityAtRotary : dieCutStage ? selected.rsOutputQty : selected.constructionType === 'die_cut' ? selected.dieCutOutputQty : selected.rsOutputQty) : 0;
   const enteredOutput = Number(form.outputQuantity || 0);
   const enteredReject = Number(form.rejectedQuantity || 0);
   const accounted = enteredOutput + enteredReject;
@@ -112,7 +112,7 @@ export default function FactoryStagePage({ stage = 'rs' }) {
 
     <div className="grid gap-3 sm:grid-cols-3">
       <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Waiting in this stage</p><p className="mt-1 text-2xl font-bold text-slate-900">{batches.length}</p><p className="text-xs text-slate-500">Production batches</p></div>
-      <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Total input quantity</p><p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{qty(batches.reduce((sum, row) => sum + Number(rsStage ? row.quantityAtRotary : row.rsOutputQty), 0))}</p><p className="text-xs text-slate-500">Pieces waiting to process</p></div>
+      <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Total input quantity</p><p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{qty(batches.reduce((sum, row) => sum + Number(rsStage ? row.quantityAtRotary : dieCutStage ? row.rsOutputQty : row.constructionType === 'die_cut' ? row.dieCutOutputQty : row.rsOutputQty), 0))}</p><p className="text-xs text-slate-500">Pieces waiting to process</p></div>
       <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Finished Goods rule</p><p className="mt-1 text-sm font-semibold text-emerald-700">{rsStage ? 'Not created at RS' : dieCutStage ? 'After die-cutting (or later stitching)' : 'Created only after stitching'}</p><p className="text-xs text-slate-500">Intermediate stock stays in WIP</p></div>
     </div>
 
