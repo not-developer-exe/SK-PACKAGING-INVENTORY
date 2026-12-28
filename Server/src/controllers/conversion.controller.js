@@ -367,7 +367,7 @@ exports.getFinishedGoods = async (req, res) => {
     const finishedGoods = await FinishedBox.find(filter)
       .populate('customerId', 'name')
       .populate('sourceSheetId', 'ply lengthInches widthInches')
-      .populate('factoryBatchId', 'batchNumber rotaryDate rotaryOperator rotaryMachine quantityAtRotary rsDate rsOperator rsMachine rsInputQty rsOutputQty rsRejectedQty rsNotes stitchingDate stitchingOperator stitchingMachine stitchingInputQty stitchingOutputQty stitchingRejectedQty stitchingNotes status')
+      .populate('factoryBatchId', 'batchNumber rotaryDate rotaryOperator rotaryMachine quantityAtRotary rsDate rsOperator rsMachine rsInputQty rsOutputQty rsRejectedQty rsNotes stitchingDate stitchingOperator stitchingMachine stitchingInputQty stitchingOutputQty stitchingRejectedQty stitchingNotes dieCutDate dieCutOperator dieCutMachine dieCutInputQty dieCutOutputQty dieCutRejectedQty dieCutNotes status')
       .sort({ manufacturedAt: -1, createdAt: -1 })
       .limit(1000)
       .lean();
