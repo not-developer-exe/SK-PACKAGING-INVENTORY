@@ -276,6 +276,8 @@ exports.recordPasting = async (req, res) => {
       const e = new Error('Facing material dimensions must exactly match the selected 2-ply sheet batch.'); e.statusCode = 409; throw e;
     }
     let productSpecification = null;
+    // PrintedSheetBatch is the shared issue pool. Regular jobs may consume any printed batch;
+    // a die-cut BOM adds the stricter Duplex-origin requirement below.
     if (productSpecificationId) {
       if (!mongoose.isValidObjectId(productSpecificationId)) { const e = new Error('Select a valid die-cut product specification.'); e.statusCode = 400; throw e; }
       productSpecification = await ProductSpecification.findOne({
