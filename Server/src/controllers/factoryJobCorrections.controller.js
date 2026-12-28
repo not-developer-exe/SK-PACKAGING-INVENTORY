@@ -736,7 +736,7 @@ exports.updateJob = async (req, res) => {
       if (stage === 'stitching' && (body.stitchingOutputQty !== undefined || body.stitchingRejectedQty !== undefined)) {
         if (Number(job.stitchingOutputQty) + Number(job.stitchingRejectedQty) !== Number(job.constructionType === 'die_cut' ? job.dieCutOutputQty : job.rsOutputQty)) throw fail('Stitched good output plus rejects must equal accepted upstream output.', 400);
       }
-      if (stage === 'die-cutting' && job.status === 'die_cut' && job.finishedBoxId) {
+      if (stage === 'die-cutting' && ['die_cut', 'stitched'].includes(job.status) && job.finishedBoxId) {
         const finishedMetadata = await FinishedBox.findOne({ _id: job.finishedBoxId, ...companyFilter(req) }).session(session);
         if (!finishedMetadata || finishedMetadata.status !== 'available' || Number(finishedMetadata.quantityAvailable) !== Number(finishedMetadata.quantityProduced)) throw fail('Finished Goods have changed or been dispatched. Die-cutting details cannot be edited.');
         const dispatch = await Dispatch.findOne({ 'boxes.boxId': finishedMetadata._id }).session(session);
