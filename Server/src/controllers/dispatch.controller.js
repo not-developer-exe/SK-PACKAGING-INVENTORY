@@ -301,7 +301,7 @@ exports.getDispatches = async (req, res) => {
     }
     const dispatches = await Dispatch.find(filter)
       .populate('customerId', 'name')
-      .populate('boxes.boxId', 'batchNumber itemName dimensions')
+      .populate('boxes.boxId', 'batchNumber itemName dimensions constructionType jointType dieReference')
       .sort({ dispatchDate: -1, createdAt: -1 })
       .lean()
       .limit(1000);
