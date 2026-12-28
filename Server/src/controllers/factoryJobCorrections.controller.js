@@ -424,8 +424,12 @@ async function reversePasting(req, session, run, reason) {
       Math.abs(n(output.totalWeightKg) - n(run.outputWeightKg)) > 0.01) {
     throw fail('Pasted board from this run has already been used in Rotary or reconciled. Reverse downstream work first.');
   }
-  const downstream = await BoxProductionBatch.findOne({ sourceSheetId: output._id, status: { $ne: 'voided' }, ...companyFilter(req) }).session(session);
+  const [downstream, dieCutDownstream] = await Promise.all([
+    BoxProductionBatch.findOne({ sourceSheetId: output._id, status: { $ne: 'voided' }, ...companyFilter(req) }).session(session),
+    DieCutRun.findOne({ sourceSheetId: output._id, status: { $ne: 'voided' }, ...companyFilter(req) }).session(session)
+  ]);
   if (downstream) throw fail('Rotary batch ' + downstream.batchNumber + ' uses this pasted board. Reverse that Rotary job first.');
+  if (dieCutDownstream) throw fail('Die-cutting run ' + dieCutDownstream.runNumber + ' uses this pasted board. Reverse that Die-cutting job first.');
   const sourceMovement = await StockMovement.findOne({
     referenceId: run.sourceSheetId, referenceModel: 'CorrugatedSheet', movementType: 'sheet_pasting',
     notes: 'Issued to pasting ' + run.runNumber
