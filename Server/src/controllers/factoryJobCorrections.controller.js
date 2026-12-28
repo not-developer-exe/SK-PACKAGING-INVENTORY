@@ -605,7 +605,9 @@ async function reverseDieCutRun(req, session, run, reason) {
   const downstream = await Dispatch.findOne({ 'boxes.boxId': finished._id }).session(session);
   if (downstream) throw fail('Dispatch challan ' + (downstream.challanNumber || '') + ' references this batch. Resolve it before reversing Die-cutting.');
   const source = await CorrugatedSheet.findOne({ _id: run.sourceSheetId, ...companyFilter(req) }).session(session);
-  if (!source || source.status === 'voided') throw fail('The pasted 3-ply source batch is missing or voided. Stock was not changed.');
+  if (!source || source.status !== 'consumed' || Number(source.sheetCount) !== 0 || n(source.totalWeightKg) > 0.001) {
+    throw fail('The pasted 3-ply source stock has changed since Die-cutting. Reconcile or reverse downstream stock before reversing this run.');
+  }
   const nextCount = Number(source.sheetCount) + Number(run.inputSheetCount);
   const nextWeight = n(source.totalWeightKg) + n(run.inputWeightKg);
   source.sheetCount = nextCount;
