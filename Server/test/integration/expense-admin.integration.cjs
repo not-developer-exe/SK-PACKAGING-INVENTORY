@@ -1561,7 +1561,6 @@ test('regular boxes retain the existing Rotary, RS and Stitching route', async (
     assert.equal(finished.jointType, 'stitched');
     assert.equal(finished.quantityProduced, 8);
   } finally {
-    if (dispatchChallan) await Dispatch.deleteOne({ challanNumber: dispatchChallan });
     if (finishedId) {
       await StockMovement.deleteMany({ referenceId: finishedId });
       await FinishedBox.deleteOne({ _id: finishedId });
