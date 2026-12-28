@@ -13,6 +13,7 @@ const productionRoutes = require('./routes/production.routes');
 const conversionRoutes = require('./routes/conversion.routes');
 const printingRoutes = require('./routes/printing.routes');
 const factoryStagesRoutes = require('./routes/factoryStages.routes');
+const dieCuttingRoutes = require('./routes/dieCutting.routes');
 const factoryJobCorrectionsRoutes = require('./routes/factoryJobCorrections.routes');
 const pastingRoutes = require('./routes/pasting.routes');
 const ledgerRoutes = require('./routes/ledger.routes');
@@ -84,6 +85,7 @@ app.use('/api/production', (req, res, next) => { req.companyKey = 'sk-packaging'
 app.use('/api/conversion', (req, res, next) => { req.companyKey = 'sk-packaging'; next(); }, conversionRoutes);
 app.use('/api/printing', (req, res, next) => { req.companyKey = 'sk-packaging'; next(); }, printingRoutes);
 app.use('/api/factory-stages', (req, res, next) => { req.companyKey = 'sk-packaging'; next(); }, factoryStagesRoutes);
+app.use('/api/die-cutting', (req, res, next) => { req.companyKey = 'sk-packaging'; next(); }, dieCuttingRoutes);
 app.use('/api/factory-jobs', (req, res, next) => { req.companyKey = 'sk-packaging'; next(); }, factoryJobCorrectionsRoutes);
 app.use('/api/pasting', (req, res, next) => { req.companyKey = 'sk-packaging'; next(); }, pastingRoutes);
 app.use('/api/ledger', (req, res, next) => { req.companyKey = 'sk-packaging'; next(); }, ledgerRoutes);
