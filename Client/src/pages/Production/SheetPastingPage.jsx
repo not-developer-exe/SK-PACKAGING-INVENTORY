@@ -3,7 +3,6 @@ import axiosClient from '../../api/axiosClient';
 import SearchableSelect from '../../components/SearchableSelect';
 import { pastingService } from '../../services/pastingService';
 import { printingService } from '../../services/printingService';
-import { productSpecificationService } from '../../services/productSpecificationService';
 import FactoryJobActions from '../../components/FactoryJobActions';
 import { Loader2, Layers, RefreshCw } from 'lucide-react';
 
@@ -28,7 +27,7 @@ export default function SheetPastingPage() {
   const refresh = async () => {
     setLoading(true);
     try {
-      const [allSheets, batches, printed, history, materials, specifications] = await Promise.all([pastingService.getAvailableTwoPlySheets(), pastingService.getFacingMaterial(), printingService.getPrintedBatches(), pastingService.getPastingRuns(), axiosClient.get('/raw-materials?activeOnly=true'), productSpecificationService.getAll()]);
+      const [allSheets, batches, printed, history, materials, specifications] = await Promise.all([pastingService.getAvailableTwoPlySheets(), pastingService.getFacingMaterial(), printingService.getPrintedBatches(), pastingService.getPastingRuns(), axiosClient.get('/raw-materials?activeOnly=true'), pastingService.getDieCutSpecifications()]);
       setSheets(allSheets.filter(s => Number(s.ply) === 2 && Number(s.sheetCount) > 0));
       setFacing(batches.filter(b => ['available','partial'].includes(b.status) && Number(b.remainingSheets) > 0));
       setPrintedBatches(printed);
