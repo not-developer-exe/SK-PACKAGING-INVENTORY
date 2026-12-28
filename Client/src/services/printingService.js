@@ -5,6 +5,7 @@ export const printingService = {
     const { data } = await axiosClient.get('/printing/cut-sheets');
     return data.batches || [];
   },
+  async getDuplexOptions() { const { data } = await axiosClient.get('/printing/duplex'); return data.batches || []; },
   async getPrintedBatches() {
     const { data } = await axiosClient.get('/printing/batches');
     return data.batches || [];
