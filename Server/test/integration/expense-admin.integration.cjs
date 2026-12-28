@@ -1561,6 +1561,7 @@ test('regular boxes retain the existing Rotary, RS and Stitching route', async (
     assert.equal(finished.jointType, 'stitched');
     assert.equal(finished.quantityProduced, 8);
   } finally {
+    if (dispatchChallan) await Dispatch.deleteOne({ challanNumber: dispatchChallan });
     if (finishedId) {
       await StockMovement.deleteMany({ referenceId: finishedId });
       await FinishedBox.deleteOne({ _id: finishedId });
@@ -1605,7 +1606,7 @@ test('die-cut boxes flow from Duplex printing through Pasting directly to Die-cu
     sheetsPerBox: 1, expectedKgPerBox: mongoose.Types.Decimal128.fromString('3'),
     isActive: true
   });
-  let printedBatchId, pastedSheetId, finishedId, dieRunId, pasteRunId;
+  let printedBatchId, pastedSheetId, finishedId, dieRunId, pasteRunId, dispatchChallan;
   try {
     const printing = await api('/api/printing/duplex-runs', {
       method: 'POST',
@@ -1667,6 +1668,28 @@ test('die-cut boxes flow from Duplex printing through Pasting directly to Die-cu
     assert.equal(dieCut.data.finished.quantityProduced, 9);
     assert.equal(dieCut.data.finished.qualityStatus, 'pending');
     assert.equal(String(dieCut.data.finished.dieCutRunId), String(dieRunId));
+
+    const quality = await api('/api/dispatch/finished-goods/' + finishedId + '/quality', {
+      method: 'PATCH',
+      body: { qualityStatus: 'approved', qualityNotes: 'Passed die-cut workflow integration test.' }
+    });
+    assert.equal(quality.status, 200, quality.data.message);
+
+    const dispatch = await api('/api/dispatch', {
+      method: 'POST',
+      body: {
+        customerId: String(customer._id),
+        dispatchDate: date,
+        vehicleNumber: 'TEST-DC-01',
+        driverName: 'Integration Test Driver',
+        boxes: [{ boxId: String(finishedId), dispatchQuantity: 9 }]
+      }
+    });
+    assert.equal(dispatch.status, 201, dispatch.data.message);
+    dispatchChallan = dispatch.data.challanNumber;
+    const shippedFinished = await FinishedBox.findById(finishedId);
+    assert.equal(shippedFinished.quantityAvailable, 0);
+    assert.equal(shippedFinished.status, 'dispatched');
 
     const normalQueueAgain = await api('/api/conversion/sheets');
     assert.equal(normalQueueAgain.status, 200);
