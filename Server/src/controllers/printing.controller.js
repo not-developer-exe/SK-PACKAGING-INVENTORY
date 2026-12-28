@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const CutSheetBatch = require('../models/CutSheetBatch.model');
 const PrintedSheetBatch = require('../models/PrintedSheetBatch.model');
+const FacingMaterialBatch = require('../models/FacingMaterialBatch.model');
 const StockMovement = require('../models/StockMovement.model');
 const Sequence = require('../models/Sequence.model');
 const writeAuditLog = require('../utils/writeAuditLog');
@@ -27,6 +28,20 @@ exports.getCutSheetOptions = async (req, res) => {
   }
 };
 
+exports.getDuplexOptions = async (req, res) => {
+  try {
+    const batches = await FacingMaterialBatch.find({
+      ...companyFilter(req), materialType: 'duplex',
+      status: { $in: ['available', 'partial'] },
+      remainingSheets: { $gt: 0 }, remainingWeightKg: { $gt: 0 }
+    }).sort({ inwardDate: 1, createdAt: 1 }).limit(1000).lean();
+    return res.json({ batches });
+  } catch (error) {
+    console.error('[PRINTING] Duplex options failed:', error.message);
+    return res.status(500).json({ message: 'Unable to load available Duplex stock.' });
+  }
+};
+
 exports.getPrintedBatches = async (req, res) => {
   try {
     const batches = await PrintedSheetBatch.find({
@@ -45,7 +60,7 @@ exports.getPrintedBatches = async (req, res) => {
 exports.getPrintingRuns = async (req, res) => {
   try {
     const filter = { ...companyFilter(req), ...buildDateRangeFilter(req.query.from, req.query.to, 'printDate') };
-    const batches = await PrintedSheetBatch.find(filter).populate('sourceCutSheetBatchId', 'batchNumber').sort({ printDate: -1, createdAt: -1 }).limit(500).lean();
+    const batches = await PrintedSheetBatch.find(filter).populate('sourceCutSheetBatchId', 'batchNumber').populate('sourceFacingBatchId', 'batchNumber materialType').sort({ printDate: -1, createdAt: -1 }).limit(500).lean();
     return res.json({ batches });
   } catch (error) {
     console.error('[PRINTING] History failed:', error.message);
@@ -55,16 +70,20 @@ exports.getPrintingRuns = async (req, res) => {
 
 exports.recordPrinting = async (req, res) => {
   const {
-    cutSheetBatchId, printDate: rawPrintDate, operatorName, machineName = '',
+    sourceType = 'cut_sheet', cutSheetBatchId, duplexBatchId,
+    printDate: rawPrintDate, operatorName, machineName = '',
     printDescription = '', sheetsConsumed: rawSheetsConsumed, outputSheetCount: rawOutputCount,
     rejectedSheets: rawRejectedSheets = 0, outputWeightKg: rawOutputWeight,
     rejectedWeightKg: rawRejectedWeight = 0, printingCost: rawPrintingCost = 0, notes = ''
   } = req.body || {};
-  if (!mongoose.isValidObjectId(cutSheetBatchId) || !isValidDateOnly(rawPrintDate) ||
+  const validSource = sourceType === 'duplex'
+    ? mongoose.isValidObjectId(duplexBatchId)
+    : sourceType === 'cut_sheet' && mongoose.isValidObjectId(cutSheetBatchId);
+  if (!validSource || !isValidDateOnly(rawPrintDate) ||
       !String(operatorName || '').trim() || typeof machineName !== 'string' ||
       typeof printDescription !== 'string' || typeof notes !== 'string' ||
       printDescription.length > 160 || notes.length > 1000) {
-    return res.status(400).json({ message: 'Select a cut-sheet batch and enter a valid date, operator and print details.' });
+    return res.status(400).json({ message: 'Select valid source stock and enter a valid date, operator and print details.' });
   }
   const sheetsConsumed = Number(rawSheetsConsumed);
   const outputSheetCount = Number(rawOutputCount);
@@ -86,26 +105,30 @@ exports.recordPrinting = async (req, res) => {
   try {
     let result;
     await session.withTransaction(async () => {
-      const source = await CutSheetBatch.findOne({ _id: cutSheetBatchId, ...companyFilter(req) }).session(session);
-      if (!source || !['available', 'partially_used'].includes(source.status) ||
-          source.remainingSheets < sheetsConsumed || num(source.remainingWeightKg) <= 0) {
-        const error = new Error('The selected cut-sheet batch is unavailable or has insufficient balance.');
+      const source = sourceType === 'duplex'
+        ? await FacingMaterialBatch.findOne({ _id: duplexBatchId, materialType: 'duplex', ...companyFilter(req) }).session(session)
+        : await CutSheetBatch.findOne({ _id: cutSheetBatchId, ...companyFilter(req) }).session(session);
+      const sourceSheets = sourceType === 'duplex' ? Number(source?.remainingSheets || 0) : Number(source?.remainingSheets || 0);
+      const sourceWeight = sourceType === 'duplex' ? num(source?.remainingWeightKg) : num(source?.remainingWeightKg);
+      const validStatus = sourceType === 'duplex'
+        ? source && ['available', 'partial'].includes(source.status)
+        : source && ['available', 'partially_used'].includes(source.status);
+      if (!validStatus || sourceSheets < sheetsConsumed || sourceWeight <= 0) {
+        const error = new Error('The selected source batch is unavailable or has insufficient balance.');
         error.statusCode = 409;
         throw error;
       }
-      const remainingWeight = num(source.remainingWeightKg);
-      const remainingSheets = Number(source.remainingSheets);
-      const inputWeightKg = Number((remainingWeight * sheetsConsumed / remainingSheets).toFixed(3));
+      const inputWeightKg = Number((sourceWeight * sheetsConsumed / sourceSheets).toFixed(3));
       if (outputWeightKg + rejectedWeightKg > inputWeightKg + 0.01) {
-        const error = new Error('Printed output plus rejected weight cannot exceed the cut-sheet weight issued.');
+        const error = new Error('Printed output plus rejected weight cannot exceed the source sheet weight issued.');
         error.statusCode = 400;
         throw error;
       }
-      const remainingSheetsAfter = remainingSheets - sheetsConsumed;
-      const remainingWeightAfter = Math.max(0, Number((remainingWeight - inputWeightKg).toFixed(3)));
+      const remainingSheetsAfter = sourceSheets - sheetsConsumed;
+      const remainingWeightAfter = Math.max(0, Number((sourceWeight - inputWeightKg).toFixed(3)));
       source.remainingSheets = remainingSheetsAfter;
       source.remainingWeightKg = dec(remainingWeightAfter);
-      source.status = remainingSheetsAfter === 0 ? 'consumed' : 'partially_used';
+      source.status = remainingSheetsAfter === 0 ? 'consumed' : sourceType === 'duplex' ? 'partial' : 'partially_used';
       await source.save({ session });
 
       const existing = await PrintedSheetBatch.countDocuments(companyFilter(req)).session(session);
@@ -115,13 +138,18 @@ exports.recordPrinting = async (req, res) => {
         { returnDocument: 'after', upsert: true, session, updatePipeline: true }
       );
       const batchNumber = 'PR-' + String(sequence.value).padStart(6, '0');
-      const sourceRate = num(source.unitCostPerKg);
+      const sourceRate = sourceType === 'duplex' ? num(source.ratePerKg) : num(source.unitCostPerKg);
       const sourceMaterialCost = Number((inputWeightKg * sourceRate).toFixed(2));
       const totalMaterialCost = Number((sourceMaterialCost + printingCost).toFixed(2));
       const unitCostPerKg = Number((totalMaterialCost / outputWeightKg).toFixed(6));
       const [batch] = await PrintedSheetBatch.create([{
         companyKey: req.companyKey || 'sk-packaging',
-        batchNumber, sourceCutSheetBatchId: source._id, sourceBatchNumber: source.batchNumber,
+        batchNumber,
+        sourceCutSheetBatchId: sourceType === 'cut_sheet' ? source._id : null,
+        sourceFacingBatchId: sourceType === 'duplex' ? source._id : null,
+        sourceType,
+        sourceMaterialType: sourceType === 'duplex' ? 'duplex' : 'cut_sheet',
+        sourceBatchNumber: source.batchNumber,
         printDate, operatorName: String(operatorName).trim(), machineName: machineName.trim(),
         printDescription: printDescription.trim(), lengthInches: source.lengthInches, widthInches: source.widthInches,
         inputSheets: sheetsConsumed, rejectedSheets, sheetCount: outputSheetCount, remainingSheets: outputSheetCount,
@@ -133,10 +161,12 @@ exports.recordPrinting = async (req, res) => {
       await StockMovement.create([
         {
           companyKey: req.companyKey || 'sk-packaging', movementDate: printDate, movementType: 'printing',
-          referenceId: source._id, referenceModel: 'CutSheetBatch', itemType: 'sheet',
-          specificationSummary: source.batchNumber + ' | ' + source.lengthInches + 'x' + source.widthInches,
+          referenceId: source._id,
+          referenceModel: sourceType === 'duplex' ? 'FacingMaterialBatch' : 'CutSheetBatch',
+          itemType: sourceType === 'duplex' ? 'facing_material' : 'sheet',
+          specificationSummary: (sourceType === 'duplex' ? 'Duplex ' : 'Cut sheets ') + source.batchNumber + ' | ' + source.lengthInches + 'x' + source.widthInches,
           quantityChange: -sheetsConsumed, weightChangeKg: dec(-inputWeightKg),
-          notes: 'Cut sheets issued to printing ' + batchNumber, performedBy: req.user?._id
+          notes: (sourceType === 'duplex' ? 'Duplex stock issued to printing ' : 'Cut sheets issued to printing ') + batchNumber, performedBy: req.user?._id
         },
         {
           companyKey: req.companyKey || 'sk-packaging', movementDate: printDate, movementType: 'printing',
@@ -149,12 +179,12 @@ exports.recordPrinting = async (req, res) => {
 
       await writeAuditLog(req, {
         action: 'printing.recorded', entityType: 'PrintedSheetBatch', entityId: batch._id, entityLabel: batchNumber,
-        summary: 'Printed ' + outputSheetCount + ' sheets from ' + source.batchNumber + '.',
-        metadata: { sourceBatchNumber: source.batchNumber, sheetsConsumed, outputSheetCount, rejectedSheets, inputWeightKg, outputWeightKg, printingCost, totalMaterialCost }
+        summary: 'Printed ' + outputSheetCount + ' sheets from ' + source.batchNumber + (sourceType === 'duplex' ? ' Duplex stock.' : '.'),
+        metadata: { sourceType, sourceBatchNumber: source.batchNumber, sourceBatchId: String(source._id), sheetsConsumed, outputSheetCount, rejectedSheets, inputWeightKg, outputWeightKg, printingCost, totalMaterialCost }
       }, session);
       result = batch;
     });
-    return res.status(201).json({ message: 'Printing recorded. Printed sheets are now available for pasting.', batch: result });
+    return res.status(201).json({ message: sourceType === 'duplex' ? 'Duplex printing recorded. Printed Duplex sheets are now available for die-cut pasting.' : 'Printing recorded. Printed sheets are now available for pasting.', batch: result });
   } catch (error) {
     if (session.inTransaction()) await session.abortTransaction();
     console.error('[PRINTING] Save failed:', error.message);
