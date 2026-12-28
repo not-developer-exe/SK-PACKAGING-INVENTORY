@@ -9,6 +9,7 @@ const PastingRun = require('../models/PastingRun.model');
 const FacingMaterialBatch = require('../models/FacingMaterialBatch.model');
 const BoxProductionBatch = require('../models/BoxProductionBatch.model');
 const FinishedBox = require('../models/FinishedBox.model');
+const DieCutRun = require('../models/DieCutRun.model');
 const ProductionPlan = require('../models/ProductionPlan.model');
 const RawMaterial = require('../models/RawMaterial.model');
 const RawMaterialMovement = require('../models/RawMaterialMovement.model');
@@ -379,14 +380,27 @@ async function reversePrinting(req, session, batch, reason) {
   }
   const downstream = await PastingRun.findOne({ printedSheetBatchId: batch._id, status: { $ne: 'voided' } }).session(session);
   if (downstream) throw fail('Pasting run ' + downstream.runNumber + ' uses this printed stock. Reverse that Pasting job first.');
-  const source = await CutSheetBatch.findOne({ _id: batch.sourceCutSheetBatchId, ...companyFilter(req) }).session(session);
-  if (!source) throw fail('The source cut-sheet batch is missing.');
-  const movement = await StockMovement.findOne({
-    referenceId: source._id, referenceModel: 'CutSheetBatch', movementType: 'printing',
-    notes: 'Cut sheets issued to printing ' + batch.batchNumber
-  }).session(session);
-  if (!movement) throw fail('The original cut-sheet issue movement is missing. Reversal was blocked.');
-  await restoreCutSheetBatch(req, session, source._id, -Number(movement.quantityChange), -n(movement.weightChangeKg), batch.batchNumber, reason);
+
+  if (batch.sourceType === 'duplex' || batch.sourceFacingBatchId) {
+    const source = await FacingMaterialBatch.findOne({ _id: batch.sourceFacingBatchId, ...companyFilter(req) }).session(session);
+    if (!source) throw fail('The original Duplex source batch is missing. Reversal was blocked.');
+    const movement = await StockMovement.findOne({
+      referenceId: source._id, referenceModel: 'FacingMaterialBatch', movementType: 'printing',
+      notes: 'Duplex stock issued to printing ' + batch.batchNumber
+    }).session(session);
+    if (!movement) throw fail('The original Duplex issue movement is missing. Reversal was blocked.');
+    await restoreFacingBatch(req, session, source._id, false, -Number(movement.quantityChange), -n(movement.weightChangeKg), batch.batchNumber, reason);
+  } else {
+    const source = await CutSheetBatch.findOne({ _id: batch.sourceCutSheetBatchId, ...companyFilter(req) }).session(session);
+    if (!source) throw fail('The source cut-sheet batch is missing.');
+    const movement = await StockMovement.findOne({
+      referenceId: source._id, referenceModel: 'CutSheetBatch', movementType: 'printing',
+      notes: 'Cut sheets issued to printing ' + batch.batchNumber
+    }).session(session);
+    if (!movement) throw fail('The original cut-sheet issue movement is missing. Reversal was blocked.');
+    await restoreCutSheetBatch(req, session, source._id, -Number(movement.quantityChange), -n(movement.weightChangeKg), batch.batchNumber, reason);
+  }
+
   const count = Number(batch.sheetCount), weight = n(batch.totalWeightKg);
   batch.remainingSheets = 0;
   batch.remainingWeightKg = dec(0);
