@@ -31,7 +31,7 @@ const mainFlow = [
   { title: 'Rotary', detail: 'Convert pasted board sheets into box blanks and move them to WIP.', path: '/operations/conversion', icon: Scissors, permission: 'conversion.view' },
   { title: 'RS', detail: 'Record accepted and rejected output from the RS stage.', path: '/operations/rs', icon: Workflow, permission: 'conversion.view' },
   { title: 'Stitching', detail: 'Record stitched boxes. Only accepted output becomes Finished Goods.', path: '/operations/stitching', icon: Wrench, permission: 'conversion.view' },
-  { title: 'Die-cutting', detail: 'Process die-cut blanks using the saved die reference. Boxes needing a stitched joint continue to Stitching.', path: '/operations/die-cutting', icon: Scissors, permission: 'conversion.view' },
+
   { title: 'Finished Goods', detail: 'Inspect finished batches and manage dispatch-ready box stock.', path: '/operations/finished-goods', icon: PackageCheck, permission: ['conversion.view', 'dispatch.view'] }
 ];
 
@@ -69,7 +69,7 @@ export default function FactoryWorkPage() {
     <header>
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-blue-700">Production · Material flow</p>
       <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Factory Work</h1>
-      <p className="mt-1 max-w-3xl text-sm text-slate-500">Follow both preparation streams, join them at pasting, and move regular boxes through Rotary, RS and Stitching, and die-cut boxes through Die-cutting (then Stitching when required). Finished Goods are created only after the required finishing stage.</p>
+      <p className="mt-1 max-w-3xl text-sm text-slate-500">Follow both preparation streams, join them at pasting, and move regular boxes through Rotary, RS and Stitching, while die-cut boxes use a separate Pasted Duplex → Die-cutting route. Finished Goods are created after the required route is complete.</p>
     </header>
 
     <section className="space-y-3">
@@ -84,8 +84,18 @@ export default function FactoryWorkPage() {
 
     {visibleMainFlow.length > 0 && <section className="space-y-3">
       <div><h2 className="text-lg font-semibold text-slate-900">Main box manufacturing flow</h2><p className="text-sm text-slate-500">The printed sheets and 2-ply sheets meet at Pasting. The same production batch is then tracked through each finishing stage.</p></div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {visibleMainFlow.map(step => <ActivityCard key={step.path} step={step}/>)}
+      </div>
+    </section>}
+
+    {canView(user, 'conversion.view') && <section className="space-y-3">
+      <div><h2 className="text-lg font-semibold text-slate-900">Die-cut box manufacturing</h2><p className="text-sm text-slate-500">This is a separate route from normal boxes: 2-ply corrugated + printed Duplex → Pasting → Die-cutting → Finished Goods. It bypasses Rotary, RS and Stitching.</p></div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ActivityCard step={{ title: 'Duplex Printing', detail: 'Print received Duplex sheets and create a dedicated printed-Duplex stock batch.', path: '/operations/printing', icon: Printer }} compact/>
+        <ActivityCard step={{ title: 'Die-cut Pasting', detail: 'Select a die-cut BOM and combine printed Duplex with matching 2-ply corrugated sheets.', path: '/operations/pasting', icon: Layers }} compact/>
+        <ActivityCard step={{ title: 'Die-cutting', detail: 'Consume pasted 3-ply stock using its saved die reference and create Finished Goods.', path: '/operations/die-cutting', icon: Scissors }} compact/>
+        <ActivityCard step={{ title: 'Finished Goods', detail: 'Quality-check die-cut batches and release approved stock for dispatch.', path: '/operations/finished-goods', icon: PackageCheck }} compact/>
       </div>
     </section>}
 
