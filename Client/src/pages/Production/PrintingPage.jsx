@@ -9,25 +9,27 @@ const kg = value => Number(value?.$numberDecimal ?? value ?? 0);
 
 export default function PrintingPage() {
   const [cutSheets, setCutSheets] = useState([]);
+  const [duplexBatches, setDuplexBatches] = useState([]);
   const [printed, setPrinted] = useState([]);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [form, setForm] = useState({ cutSheetBatchId: '', printDate: today(), operatorName: '', machineName: '', printDescription: '', sheetsConsumed: '', outputSheetCount: '', rejectedSheets: '0', outputWeightKg: '', rejectedWeightKg: '0', printingCost: '0', notes: '' });
+  const blankForm = () => ({ sourceType: 'cut_sheet', cutSheetBatchId: '', duplexBatchId: '', printDate: today(), operatorName: '', machineName: '', printDescription: '', sheetsConsumed: '', outputSheetCount: '', rejectedSheets: '0', outputWeightKg: '', rejectedWeightKg: '0', printingCost: '0', notes: '' });
+  const [form, setForm] = useState(blankForm);
   const field = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm';
   const label = 'mb-1 block text-xs font-semibold text-slate-600';
   const load = async () => {
     setLoading(true); setError('');
     try {
-      const [sources, batches, runs] = await Promise.all([printingService.getCutSheetOptions(), printingService.getPrintedBatches(), printingService.getRuns()]);
-      setCutSheets(sources); setPrinted(batches); setHistory(runs);
+      const [sources, duplex, batches, runs] = await Promise.all([printingService.getCutSheetOptions(), printingService.getDuplexOptions(), printingService.getPrintedBatches(), printingService.getRuns()]);
+      setCutSheets(sources); setDuplexBatches(duplex); setPrinted(batches); setHistory(runs);
     } catch (e) { setError(e.response?.data?.message || e.message || 'Unable to load printing data.'); }
     finally { setLoading(false); }
   };
   useEffect(() => { load(); }, []);
-  const selected = cutSheets.find(row => row._id === form.cutSheetBatchId);
+  const selected = form.sourceType === 'duplex' ? duplexBatches.find(row => row._id === form.duplexBatchId) : cutSheets.find(row => row._id === form.cutSheetBatchId);
   const sourceSheets = Number(selected?.remainingSheets || 0);
   const sourceKg = kg(selected?.remainingWeightKg);
   const sheetsIssued = Number(form.sheetsConsumed || 0);
@@ -37,7 +39,7 @@ export default function PrintingPage() {
     event.preventDefault();
     if (saving) return;
     setError(''); setSuccess('');
-    if (!form.cutSheetBatchId || !form.operatorName.trim()) { setError('Select the source cut-sheet batch and enter the operator.'); return; }
+    if (!(form.sourceType === 'duplex' ? form.duplexBatchId : form.cutSheetBatchId) || !form.operatorName.trim()) { setError('Select the source stock and enter the operator.'); return; }
     if (!Number.isInteger(sheetsIssued) || sheetsIssued < 1 || !Number.isInteger(Number(form.outputSheetCount)) || Number(form.outputSheetCount) < 1 ||
       !Number.isInteger(Number(form.rejectedSheets)) || Number(form.rejectedSheets) < 0 ||
       Number(form.outputSheetCount) + Number(form.rejectedSheets) !== sheetsIssued ||
@@ -56,8 +58,8 @@ export default function PrintingPage() {
         rejectedSheets: Number(form.rejectedSheets), outputWeightKg: Number(form.outputWeightKg),
         rejectedWeightKg: Number(form.rejectedWeightKg), printingCost: Number(form.printingCost)
       });
-      setSuccess('Printing run ' + result.batch.batchNumber + ' saved. Printed sheets are available for pasting.');
-      setForm({ cutSheetBatchId: '', printDate: today(), operatorName: '', machineName: '', printDescription: '', sheetsConsumed: '', outputSheetCount: '', rejectedSheets: '0', outputWeightKg: '', rejectedWeightKg: '0', printingCost: '0', notes: '' });
+      setSuccess('Printing run ' + result.batch.batchNumber + ' saved. ' + (form.sourceType === 'duplex' ? 'Printed Duplex sheets are available for die-cut pasting.' : 'Printed sheets are available for regular pasting.'));
+      setForm(blankForm());
       await load();
     } catch (e) { setError(e.response?.data?.message || e.message || 'Printing failed.'); }
     finally { setSaving(false); }
@@ -65,14 +67,17 @@ export default function PrintingPage() {
 
   if (loading) return <div className="flex h-64 items-center justify-center"><Loader2 className="animate-spin text-blue-600" size={32}/></div>;
   return <div className="mx-auto max-w-6xl space-y-6">
-    <header><div className="flex items-center gap-2 text-sm font-semibold text-blue-700"><Printer size={18}/> Reel-to-sheet stream</div><h1 className="mt-1 text-2xl font-bold text-slate-900">Printing</h1><p className="mt-1 text-sm text-slate-500">Print the in-house cut sheets made from reels. Accepted printed sheets become a separate stock batch for pasting.</p></header>
+    <header><div className="flex items-center gap-2 text-sm font-semibold text-blue-700"><Printer size={18}/> Print preparation</div><h1 className="mt-1 text-2xl font-bold text-slate-900">Printing</h1><p className="mt-1 text-sm text-slate-500">Print reel-cut sheets for the regular box route or print received Duplex stock for the die-cut route.</p></header>
     {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
     {success && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{success}</div>}
     <form onSubmit={submit} className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 md:grid-cols-3">
       <div><label className={label}>Print date *</label><input className={field} type="date" required value={form.printDate} onChange={e=>setForm({...form,printDate:e.target.value})}/></div>
       <div><label className={label}>Operator *</label><input className={field} required value={form.operatorName} onChange={e=>setForm({...form,operatorName:e.target.value})}/></div>
       <div><label className={label}>Machine / line</label><input className={field} value={form.machineName} maxLength={100} onChange={e=>setForm({...form,machineName:e.target.value})}/></div>
-      <div className="md:col-span-2"><label className={label}>Source cut-sheet batch *</label><SearchableSelect required value={form.cutSheetBatchId} onChange={value=>setForm({...form,cutSheetBatchId:value})} placeholder="Search cut-sheet batch or size…" selectPlaceholder="Select cut sheets" selectClassName={field} options={cutSheets.map(b=>({value:b._id,label:b.batchNumber+' · '+b.lengthInches+' × '+b.widthInches+' in · '+b.remainingSheets+' sheets · '+kg(b.remainingWeightKg).toFixed(2)+' kg',searchText:[b.batchNumber,b.lengthInches,b.widthInches,b.remainingSheets].join(' ')}))}/></div>
+      <div className="md:col-span-3"><label className={label}>Printing source *</label><select className={field} value={form.sourceType} onChange={e=>setForm(current=>({...current,sourceType:e.target.value,cutSheetBatchId:'',duplexBatchId:'',sheetsConsumed:'',outputSheetCount:'',rejectedSheets:'0',outputWeightKg:'',rejectedWeightKg:'0'}))}><option value="cut_sheet">Reel-cut sheets · Regular route</option><option value="duplex">Received Duplex stock · Die-cut route</option></select></div>
+      {form.sourceType === 'duplex' ? <div className="md:col-span-2"><label className={label}>Duplex stock batch *</label><SearchableSelect required value={form.duplexBatchId} onChange={value=>setForm(current=>({...current,duplexBatchId:value}))} placeholder="Search Duplex batch or sheet size…" selectPlaceholder="Select Duplex stock" selectClassName={field} options={duplexBatches.map(b=>({value:b._id,label:b.batchNumber+' · '+b.lengthInches+' × '+b.widthInches+' in · '+b.remainingSheets+' sheets · '+kg(b.remainingWeightKg).toFixed(2)+' kg · '+(b.stockLocationLabel||'Stock location not set'),searchText:[b.batchNumber,b.lengthInches,b.widthInches,b.remainingSheets,b.stockLocationLabel,b.supplierName].join(' ')}))}/>{!duplexBatches.length&&<p className="mt-1 text-xs text-amber-700">No available Duplex stock. Record Duplex inward first.</p>}</div>
+      : <div className="md:col-span-2"><label className={label}>Source cut-sheet batch *</label><SearchableSelect required value={form.cutSheetBatchId} onChange={value=>setForm(current=>({...current,cutSheetBatchId:value}))} placeholder="Search cut-sheet batch or size…" selectPlaceholder="Select cut sheets" selectClassName={field} options={cutSheets.map(b=>({value:b._id,label:b.batchNumber+' · '+b.lengthInches+' × '+b.widthInches+' in · '+b.remainingSheets+' sheets · '+kg(b.remainingWeightKg).toFixed(2)+' kg',searchText:[b.batchNumber,b.lengthInches,b.widthInches,b.remainingSheets].join(' ')}))}/></div>}
+
       <div><label className={label}>Sheets issued *</label><input className={field} type="number" min="1" step="1" required value={form.sheetsConsumed} onChange={e=>setForm({...form,sheetsConsumed:e.target.value})}/></div>
       <div><label className={label}>Good printed sheets *</label><input className={field} type="number" min="1" step="1" required value={form.outputSheetCount} onChange={e=>setForm({...form,outputSheetCount:e.target.value})}/></div>
       <div><label className={label}>Rejected sheets</label><input className={field} type="number" min="0" step="1" value={form.rejectedSheets} onChange={e=>setForm({...form,rejectedSheets:e.target.value})}/></div>

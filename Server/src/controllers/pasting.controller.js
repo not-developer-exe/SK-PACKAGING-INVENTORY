@@ -1,6 +1,7 @@
 
 const mongoose = require('mongoose');
 const Party = require('../models/Party.model');
+const ProductSpecification = require('../models/ProductSpecification.model');
 const FacingMaterialBatch = require('../models/FacingMaterialBatch.model');
 const PrintedSheetBatch = require('../models/PrintedSheetBatch.model');
 const PastingRun = require('../models/PastingRun.model');
@@ -10,6 +11,7 @@ const Sequence = require('../models/Sequence.model');
 const writeAuditLog = require('../utils/writeAuditLog');
 const consumeRawMaterials = require('../utils/consumeRawMaterials');
 const JobWorkOrder = require('../models/JobWorkOrder.model');
+const DieCutRun = require('../models/DieCutRun.model');
 
 const num = (v) => Number(v?.toString?.() ?? v ?? 0);
 const dec = (v) => mongoose.Types.Decimal128.fromString(String(Number(v).toFixed(3)));
@@ -63,6 +65,18 @@ exports.receiveFacingMaterial = async (req, res) => {
   } finally { await session.endSession(); }
 };
 
+exports.getDieCutProductSpecifications = async (req, res) => {
+  try {
+    const products = await ProductSpecification.find({
+      ...companyFilter(req), isActive: true, constructionType: 'die_cut', ply: 3
+    }).populate('customerId', 'name').sort({ productName: 1 }).lean();
+    return res.json({ products });
+  } catch (error) {
+    console.error('[PASTING] Die-cut BOM lookup failed:', error.message);
+    return res.status(500).json({ message: 'Unable to load active die-cut product specifications.' });
+  }
+};
+
 exports.getFacingMaterial = async (req, res) => {
   const batches = await FacingMaterialBatch.find({ ...companyFilter(req) }).populate('sourcePartyId', 'name type').populate('stockLocationPartyId', 'name').populate('jobWorkerPartyId', 'name').sort({ inwardDate: -1, createdAt: -1 }).limit(1000).lean();
   return res.json({ batches });
@@ -92,12 +106,13 @@ exports.updateFacingMaterial = async (req, res) => {
           Math.abs(num(batch.remainingWeightKg) - num(batch.receivedWeightKg)) > 0.01) {
         const e = new Error('This batch has already been partly or fully issued. Reverse downstream job-work / pasting first.'); e.statusCode = 409; throw e;
       }
-      const [pasting, jobWork] = await Promise.all([
+      const [pasting, printing, jobWork] = await Promise.all([
         PastingRun.findOne({ facingBatchId: batch._id, status: { $ne: 'voided' } }).session(session),
+        PrintedSheetBatch.findOne({ sourceFacingBatchId: batch._id, status: { $ne: 'voided' } }).session(session),
         JobWorkOrder.findOne({ inputBatchModel: 'FacingMaterialBatch', inputBatchId: batch._id, status: { $ne: 'cancelled' } }).session(session)
       ]);
-      if (pasting || jobWork) {
-        const e = new Error(pasting ? 'Pasting run ' + pasting.runNumber + ' depends on this batch.' : 'Job-work order ' + jobWork.orderNumber + ' depends on this batch. Reverse that job first.');
+      if (pasting || printing || jobWork) {
+        const e = new Error(pasting ? 'Pasting run ' + pasting.runNumber + ' depends on this batch.' : printing ? 'Printing batch ' + printing.batchNumber + ' depends on this Duplex stock. Reverse that Printing job first.' : 'Job-work order ' + jobWork.orderNumber + ' depends on this batch. Reverse that job first.');
         e.statusCode = 409; throw e;
       }
       const supplier = await Party.findOne({ _id: body.supplierId, isActive: { $ne: false }, ...companyFilter(req), type: { $in: ['Supplier', 'Both'] } }).session(session);
@@ -165,12 +180,13 @@ exports.reverseFacingMaterial = async (req, res) => {
           Math.abs(num(batch.remainingWeightKg) - num(batch.receivedWeightKg)) > 0.01) {
         const e = new Error('This batch has already been partly or fully issued. Reverse downstream job-work / pasting first.'); e.statusCode = 409; throw e;
       }
-      const [pasting, jobWork] = await Promise.all([
+      const [pasting, printing, jobWork] = await Promise.all([
         PastingRun.findOne({ facingBatchId: batch._id, status: { $ne: 'voided' } }).session(session),
+        PrintedSheetBatch.findOne({ sourceFacingBatchId: batch._id, status: { $ne: 'voided' } }).session(session),
         JobWorkOrder.findOne({ inputBatchModel: 'FacingMaterialBatch', inputBatchId: batch._id, status: { $ne: 'cancelled' } }).session(session)
       ]);
-      if (pasting || jobWork) {
-        const e = new Error(pasting ? 'Pasting run ' + pasting.runNumber + ' depends on this batch.' : 'Job-work order ' + jobWork.orderNumber + ' depends on this batch. Reverse that job first.');
+      if (pasting || printing || jobWork) {
+        const e = new Error(pasting ? 'Pasting run ' + pasting.runNumber + ' depends on this batch.' : printing ? 'Printing batch ' + printing.batchNumber + ' depends on this Duplex stock. Reverse that Printing job first.' : 'Job-work order ' + jobWork.orderNumber + ' depends on this batch. Reverse that job first.');
         e.statusCode = 409; throw e;
       }
       label = batch.batchNumber;
@@ -231,7 +247,7 @@ exports.getAvailableTwoPlySheets = async (req, res) => {
 };
 
 exports.recordPasting = async (req, res) => {
-  const { runDate, operatorName, machineName = '', sourceSheetId, facingBatchId, printedSheetBatchId, sheetsConsumed, facingSheetsConsumed, outputSheetCount, outputWeightKg, adhesiveWeightKg = 0, wasteWeightKg = 0, rawMaterialConsumptions = [], notes = '' } = req.body || {};
+  const { runDate, operatorName, machineName = '', sourceSheetId, facingBatchId, printedSheetBatchId, productSpecificationId, sheetsConsumed, facingSheetsConsumed, outputSheetCount, outputWeightKg, adhesiveWeightKg = 0, wasteWeightKg = 0, rawMaterialConsumptions = [], notes = '' } = req.body || {};
   const date = Number.isInteger(new Date(runDate + 'T00:00:00+05:30').getTime()) ? new Date(runDate + 'T00:00:00+05:30') : null;
   const used = Number(sheetsConsumed), facingUsed = Number(facingSheetsConsumed), outCount = Number(outputSheetCount);
   const outKg = Number(outputWeightKg), glueKg = Number(adhesiveWeightKg), wasteKg = Number(wasteWeightKg);
@@ -259,6 +275,26 @@ exports.recordPasting = async (req, res) => {
     if (Number(source.lengthInches) !== Number(facing.lengthInches) || Number(source.widthInches) !== Number(facing.widthInches)) {
       const e = new Error('Facing material dimensions must exactly match the selected 2-ply sheet batch.'); e.statusCode = 409; throw e;
     }
+    let productSpecification = null;
+    if (productSpecificationId) {
+      if (!mongoose.isValidObjectId(productSpecificationId)) { const e = new Error('Select a valid die-cut product specification.'); e.statusCode = 400; throw e; }
+      productSpecification = await ProductSpecification.findOne({
+        _id: productSpecificationId, ...companyFilter(req), isActive: true, constructionType: 'die_cut'
+      }).session(session);
+      if (!productSpecification) { const e = new Error('Selected die-cut product specification is inactive or unavailable.'); e.statusCode = 409; throw e; }
+      if (!usingPrintedSheets || facing.sourceType !== 'duplex' || !facing.sourceFacingBatchId) {
+        const e = new Error('Die-cut boxes require Duplex stock to be printed first, then pasted. Select a Printed Duplex batch.'); e.statusCode = 409; throw e;
+      }
+      if (Number(productSpecification.ply) !== 3) {
+        const e = new Error('Die-cut paste route currently supports 3-ply construction: 2-ply corrugated sheet plus one printed Duplex facing.'); e.statusCode = 400; throw e;
+      }
+      const specSheet = productSpecification.sheetSpecification || {};
+      if (Number(specSheet.lengthInches) !== Number(source.lengthInches) ||
+          Number(specSheet.widthInches) !== Number(source.widthInches)) {
+        const e = new Error('The selected die-cut BOM sheet size must match the 2-ply and printed Duplex sheet size.'); e.statusCode = 409; throw e;
+      }
+    }
+
     if (used !== facingUsed || used !== outCount) {
       const e = new Error('For this 3-ply pasting workflow, 2-ply sheets consumed, facing sheets consumed and output sheets must match one-to-one.'); e.statusCode = 400; throw e;
     }
@@ -286,6 +322,8 @@ exports.recordPasting = async (req, res) => {
     const sourceRate = source.costingStatus === 'available' ? num(source.unitCostPerKg) : 0;
     const facingRate = usingPrintedSheets ? num(facing.unitCostPerKg) : num(facing.ratePerKg);
     const sheetMaterialCost = Number((sourceUsedKg * sourceRate + facingUsedKg * facingRate).toFixed(2));
+    const dieCutCostingAvailable = source.costingStatus === 'available' && sourceRate > 0 &&
+      facingRate > 0;
     const existing = await PastingRun.countDocuments().session(session);
     const seq = await Sequence.findOneAndUpdate({ _id: 'pasting-run' },
       [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existing] }, existing] }, 1] } } }],
@@ -305,6 +343,13 @@ exports.recordPasting = async (req, res) => {
       facingBatchId: usingPrintedSheets ? null : facing._id,
       printedSheetBatchId: usingPrintedSheets ? facing._id : null,
       facingSourceType: usingPrintedSheets ? 'printed_sheet' : 'received_material',
+      productSpecificationId: productSpecification?._id || null,
+      customerId: productSpecification?.customerId || null,
+      itemName: productSpecification?.productName || '',
+      boxDimensions: productSpecification?.dimensions || undefined,
+      constructionType: productSpecification ? 'die_cut' : 'regular',
+      jointType: productSpecification?.jointType || 'stitched',
+      dieReference: productSpecification?.dieReference || '',
       sheetsConsumed: used, facingSheetsConsumed: facingUsed,
       outputSheetCount: outCount, outputWeightKg: dec(outKg), facingWeightKg: dec(facingUsedKg),
       adhesiveWeightKg: dec(glueKg), wasteWeightKg: dec(wasteKg), materialCost: dec(materialCost),
@@ -313,8 +358,17 @@ exports.recordPasting = async (req, res) => {
     }], { session });
     const [output] = await CorrugatedSheet.create([{
       pastingRunId: run._id, ply: 3, lengthInches: source.lengthInches, widthInches: source.widthInches,
+      productSpecificationId: productSpecification?._id || null,
+      customerId: productSpecification?.customerId || null,
+      itemName: productSpecification?.productName || '',
+      boxDimensions: productSpecification?.dimensions || undefined,
+      constructionType: productSpecification ? 'die_cut' : 'regular',
+      jointType: productSpecification?.jointType || 'stitched',
+      dieReference: productSpecification?.dieReference || '',
       sheetCount: outCount, totalWeightKg: dec(outKg), unitCostPerKg: dec(unitCost),
-      costingStatus: source.costingStatus === 'available' ? 'available' : 'unavailable', status: 'available'
+      costingStatus: productSpecification
+        ? (dieCutCostingAvailable ? 'available' : 'unavailable')
+        : (source.costingStatus === 'available' ? 'available' : 'unavailable'), status: 'available'
     }], { session });
     run.outputSheetId = output._id;
     await run.save({ session });
@@ -323,9 +377,9 @@ exports.recordPasting = async (req, res) => {
       { movementDate: date, movementType: 'sheet_pasting', referenceId: facing._id, referenceModel: usingPrintedSheets ? 'PrintedSheetBatch' : 'FacingMaterialBatch', itemType: usingPrintedSheets ? 'sheet' : 'facing_material', specificationSummary: (usingPrintedSheets ? 'Printed sheets ' + facing.batchNumber : facing.materialType) + ' ' + facing.lengthInches + 'x' + facing.widthInches, quantityChange: -facingUsed, weightChangeKg: dec(-facingUsedKg), notes: 'Issued to pasting ' + runNumber, performedBy: req.user._id },
       { movementDate: date, movementType: 'sheet_pasting', referenceId: output._id, referenceModel: 'CorrugatedSheet', itemType: 'sheet', specificationSummary: '3-ply ' + output.lengthInches + 'x' + output.widthInches, quantityChange: outCount, weightChangeKg: dec(outKg), notes: 'Produced by pasting ' + runNumber, performedBy: req.user._id }
     ], { session, ordered: true });
-    await writeAuditLog(req, { action: 'pasting.recorded', entityType: 'PastingRun', entityId: run._id, entityLabel: runNumber, summary: 'Pasting run ' + runNumber + ' produced ' + outCount + ' 3-ply sheets.', metadata: { sourceUsedKg, facingUsedKg, materialCost, sheetMaterialCost, rawMaterialCost, rawMaterialConsumptions: rawConsumption.lines, unitCost, wasteKg } }, session);
+    await writeAuditLog(req, { action: 'pasting.recorded', entityType: 'PastingRun', entityId: run._id, entityLabel: runNumber, summary: 'Pasting run ' + runNumber + ' produced ' + outCount + ' 3-ply sheets' + (productSpecification ? ' for die-cut product ' + productSpecification.productName : '') + '.', metadata: { sourceUsedKg, facingUsedKg, materialCost, sheetMaterialCost, rawMaterialCost, rawMaterialConsumptions: rawConsumption.lines, unitCost, wasteKg, productSpecificationId: productSpecification?String(productSpecification._id):null, constructionType: productSpecification?'die_cut':'regular', dieReference: productSpecification?.dieReference || '' } }, session);
     await session.commitTransaction();
-    return res.status(201).json({ message: 'Sheet pasting recorded.', run, outputSheet: output });
+    return res.status(201).json({ message: productSpecification ? 'Die-cut pasting recorded. The 3-ply pasted batch is now waiting in the Die-cutting queue; it bypasses Rotary, RS and Stitching.' : 'Sheet pasting recorded. Pasted board is now available for the normal Rotary route.', run, outputSheet: output });
   } catch (error) {
     if (session.inTransaction()) await session.abortTransaction();
     return res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Pasting failed; no stock changes were committed.' });
@@ -333,6 +387,6 @@ exports.recordPasting = async (req, res) => {
 };
 
 exports.getPastingRuns = async (req, res) => {
-  const runs = await PastingRun.find().populate('sourceSheetId', 'ply lengthInches widthInches').populate('facingBatchId', 'batchNumber materialType').populate('printedSheetBatchId', 'batchNumber sourceBatchNumber').sort({ runDate: -1 }).limit(500).lean();
+  const runs = await PastingRun.find({ ...companyFilter(req) }).populate('sourceSheetId', 'ply lengthInches widthInches').populate('facingBatchId', 'batchNumber materialType').populate('printedSheetBatchId', 'batchNumber sourceBatchNumber sourceType').populate('productSpecificationId', 'productName constructionType dieReference').sort({ runDate: -1 }).limit(500).lean();
   return res.json({ runs });
 };

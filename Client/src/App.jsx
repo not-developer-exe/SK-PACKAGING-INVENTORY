@@ -29,6 +29,7 @@ const JobWorkPage = React.lazy(() => import('./pages/Operations/JobWorkPage'));
 const ReelCuttingPage = React.lazy(() => import('./pages/Operations/ReelCuttingPage'));
 const PrintingPage = React.lazy(() => import('./pages/Production/PrintingPage'));
 const FactoryStagePage = React.lazy(() => import('./pages/Operations/FactoryStagePage'));
+const DieCuttingPage = React.lazy(() => import('./pages/Operations/DieCuttingPage'));
 const StockLedgerPage = React.lazy(() => import('./pages/Reports/StockLedgerPage'));
 const WasteRegisterPage = React.lazy(() => import('./pages/Reports/WasteRegisterPage'));
 const OpeningStockPage = React.lazy(() => import('./pages/Reports/OpeningStockPage'));
@@ -472,10 +473,10 @@ export default function App() {
           <Route path="inventory/inwards" element={<Navigate to="/inventory/inward" replace />} />
           <Route path="inventory/ledger" element={<RequirePermission permission="stock.view"><StockLedgerPage /></RequirePermission>} />
           <Route path="operations/production" element={<RequirePermission permission="production.view"><FactoryPageShell><ProductionPage /></FactoryPageShell></RequirePermission>} />
-          <Route path="operations/printing" element={<RequirePermission permission="reelCutting.view"><FactoryPageShell><PrintingPage /></FactoryPageShell></RequirePermission>} />
+          <Route path="operations/printing" element={<RequirePermission anyOf={["reelCutting.view", "pasting.view"]}><FactoryPageShell><PrintingPage /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/rs" element={<RequirePermission permission="conversion.view"><FactoryPageShell><FactoryStagePage stage="rs" /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/stitching" element={<RequirePermission permission="conversion.view"><FactoryPageShell><FactoryStagePage stage="stitching" /></FactoryPageShell></RequirePermission>} />
-          <Route path="operations/die-cutting" element={<RequirePermission permission="conversion.view"><FactoryPageShell><FactoryStagePage stage="die-cutting" /></FactoryPageShell></RequirePermission>} />
+          <Route path="operations/die-cutting" element={<RequirePermission permission="conversion.view"><FactoryPageShell><DieCuttingPage /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/pasting" element={<RequirePermission permission="pasting.view"><FactoryPageShell><SheetPastingPage /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/production-intelligence" element={<RequirePermission permission="production.view"><FactoryPageShell><ProductionIntelligencePage /></FactoryPageShell></RequirePermission>} />
           <Route path="operations/conversion" element={<RequirePermission permission="conversion.view"><FactoryPageShell><ConversionPage /></FactoryPageShell></RequirePermission>} />

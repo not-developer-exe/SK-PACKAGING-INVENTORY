@@ -5,6 +5,13 @@ const corrugatedSheetSchema = new mongoose.Schema({
   companyKey: { type: String, enum: ['sk-packaging', 'nsb-industrial-solutions'], default: 'sk-packaging', index: true },
   productionRunId: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductionRun' },
   pastingRunId: { type: mongoose.Schema.Types.ObjectId, ref: 'PastingRun' },
+  productSpecificationId: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductSpecification', default: null },
+  customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Party', default: null },
+  itemName: { type: String, trim: true, default: '' },
+  boxDimensions: { length: Number, width: Number, height: Number },
+  constructionType: { type: String, enum: ['regular', 'die_cut'], default: 'regular', index: true },
+  jointType: { type: String, enum: ['stitched', 'glued', 'locking'], default: 'stitched' },
+  dieReference: { type: String, trim: true, maxlength: 100, default: '' },
   
   // Specifications
   ply: { type: Number, required: true, enum: [2, 3, 5, 7, 9] },

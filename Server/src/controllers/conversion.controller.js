@@ -339,7 +339,7 @@ exports.recordConversion = async (req, res) => {
 
 exports.getAvailableSheets = async (req, res) => {
   try {
-    const sheets = await CorrugatedSheet.find({ status: 'available', sheetCount: { $gt: 0 }, ply: { $gt: 2 } })
+    const sheets = await CorrugatedSheet.find({ status: 'available', sheetCount: { $gt: 0 }, ply: { $gt: 2 }, constructionType: { $ne: 'die_cut' } })
       .populate('productionRunId', 'runDate runNumber')
       .sort({ createdAt: 1 })
       .lean();
@@ -369,6 +369,7 @@ exports.getFinishedGoods = async (req, res) => {
       .populate('customerId', 'name')
       .populate('sourceSheetId', 'ply lengthInches widthInches')
       .populate('factoryBatchId', 'batchNumber rotaryDate rotaryOperator rotaryMachine quantityAtRotary rsDate rsOperator rsMachine rsInputQty rsOutputQty rsRejectedQty rsNotes stitchingDate stitchingOperator stitchingMachine stitchingInputQty stitchingOutputQty stitchingRejectedQty stitchingNotes dieCutDate dieCutOperator dieCutMachine dieCutInputQty dieCutOutputQty dieCutRejectedQty dieCutNotes status')
+      .populate('dieCutRunId', 'runNumber processDate operatorName machineName goodBoxCount rejectedSheetCount dieReference status')
       .sort({ manufacturedAt: -1, createdAt: -1 })
       .limit(1000)
       .lean();

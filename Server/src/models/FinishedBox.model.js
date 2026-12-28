@@ -18,6 +18,7 @@ const finishedBoxSchema = new mongoose.Schema({
   // Manufacturing details
   sourceSheetId: { type: mongoose.Schema.Types.ObjectId, ref: 'CorrugatedSheet', required: true },
   factoryBatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'BoxProductionBatch', default: null },
+  dieCutRunId: { type: mongoose.Schema.Types.ObjectId, ref: 'DieCutRun', default: null },
   stitchingDate: { type: Date },
   stitchingOperator: { type: String, trim: true },
   stitchingMachine: { type: String, trim: true, default: '' },

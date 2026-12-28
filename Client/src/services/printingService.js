@@ -5,6 +5,7 @@ export const printingService = {
     const { data } = await axiosClient.get('/printing/cut-sheets');
     return data.batches || [];
   },
+  async getDuplexOptions() { const { data } = await axiosClient.get('/printing/duplex'); return data.batches || []; },
   async getPrintedBatches() {
     const { data } = await axiosClient.get('/printing/batches');
     return data.batches || [];
@@ -14,7 +15,8 @@ export const printingService = {
     return data.batches || [];
   },
   async recordRun(payload) {
-    const { data } = await axiosClient.post('/printing/runs', payload);
+    const endpoint = payload?.sourceType === 'duplex' ? '/printing/duplex-runs' : '/printing/runs';
+    const { data } = await axiosClient.post(endpoint, payload);
     return data;
   }
 };

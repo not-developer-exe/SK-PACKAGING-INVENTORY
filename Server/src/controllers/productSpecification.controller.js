@@ -32,6 +32,11 @@ function normalizePayload(body = {}) {
     throw error;
   }
   const construction = normalizeBoxConstruction(body);
+  if (construction.constructionType === 'die_cut' && numeric.ply !== 3) {
+    const error = new Error('Die-cut boxes currently require a 3-ply BOM: 2-ply corrugated sheet plus one printed Duplex facing.');
+    error.statusCode = 400;
+    throw error;
+  }
   return {
     ...construction,
     customerId: body.customerId,

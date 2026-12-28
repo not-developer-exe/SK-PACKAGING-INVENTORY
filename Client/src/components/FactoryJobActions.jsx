@@ -49,12 +49,12 @@ const fieldSets = {
     { key: 'stitchingNotes', label: 'Notes', type: 'text', maxLength: 500 }
   ],
   'die-cutting': [
-    { key: 'date', label: 'Die-cutting date', type: 'date', dateField: 'dieCutDate' },
-    { key: 'dieCutOperator', label: 'Operator', type: 'text', maxLength: 100 },
-    { key: 'dieCutMachine', label: 'Machine / line', type: 'text', maxLength: 100 },
-    { key: 'dieCutOutputQty', label: 'Good die-cut output', type: 'number', min: 1, step: 1 },
-    { key: 'dieCutRejectedQty', label: 'Rejected quantity', type: 'number', min: 0, step: 1 },
-    { key: 'dieCutNotes', label: 'Notes', type: 'text', maxLength: 500 }
+    { key: 'date', label: 'Die-cutting date', type: 'date', dateField: 'processDate' },
+    { key: 'operatorName', label: 'Operator', type: 'text', maxLength: 100 },
+    { key: 'machineName', label: 'Machine / line', type: 'text', maxLength: 100 },
+    { key: 'goodBoxCount', label: 'Good finished boxes', type: 'number', min: 1, step: 1 },
+    { key: 'rejectedSheetCount', label: 'Rejected sheets', type: 'number', min: 0, step: 1 },
+    { key: 'notes', label: 'Notes', type: 'text', maxLength: 500 }
   ]
 };
 

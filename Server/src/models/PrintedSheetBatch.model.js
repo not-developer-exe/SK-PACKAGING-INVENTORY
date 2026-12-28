@@ -4,7 +4,10 @@ const companyScopePlugin = require('../utils/companyScope');
 const printedSheetBatchSchema = new mongoose.Schema({
   companyKey: { type: String, enum: ['sk-packaging', 'nsb-industrial-solutions'], default: 'sk-packaging', index: true },
   batchNumber: { type: String, required: true, unique: true, trim: true },
-  sourceCutSheetBatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'CutSheetBatch', required: true },
+  sourceCutSheetBatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'CutSheetBatch', default: null },
+  sourceFacingBatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'FacingMaterialBatch', default: null },
+  sourceType: { type: String, enum: ['cut_sheet', 'duplex'], default: 'cut_sheet', index: true },
+  sourceMaterialType: { type: String, trim: true, default: '' },
   sourceBatchNumber: { type: String, required: true, trim: true },
   printDate: { type: Date, required: true },
   operatorName: { type: String, required: true, trim: true },
