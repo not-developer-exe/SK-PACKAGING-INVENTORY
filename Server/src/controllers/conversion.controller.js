@@ -14,6 +14,7 @@ const { calculateBomVariance } = require('../utils/bomCalculations');
 const { buildDateRangeFilter, isValidDateOnly } = require('../utils/dateFilters');
 const consumeRawMaterials = require('../utils/consumeRawMaterials');
 const { calculateFinishedGoodsCost } = require('../utils/finishedGoodsCosting');
+const { normalizeBoxConstruction } = require('../utils/boxConstruction');
 
 exports.recordConversion = async (req, res) => {
   const {
@@ -115,7 +116,7 @@ exports.recordConversion = async (req, res) => {
         productionPlan = await ProductionPlan.findOne({ _id: productionPlanId, status: { $in: ['planned', 'in_progress'] } }).session(session);
         if (!productionPlan || String(productionPlan.customerId) !== String(customer._id)) { const error = new Error('Production plan is inactive or belongs to another customer.'); error.statusCode = 409; throw error; }
         const pendingBatches = await BoxProductionBatch.aggregate([
-          { $match: { ...({ $or: [{ companyKey: req.companyKey || 'sk-packaging' }, { companyKey: { $exists: false } }] }), productionPlanId: productionPlan._id, status: { $in: ['rs_pending', 'stitching_pending'] } } },
+          { $match: { ...({ $or: [{ companyKey: req.companyKey || 'sk-packaging' }, { companyKey: { $exists: false } }] }), productionPlanId: productionPlan._id, status: { $in: ['rs_pending', 'stitching_pending', 'die_cutting_pending'] } } },
           { $group: { _id: null, quantity: { $sum: '$quantityAtRotary' } } }
         ]).session(session);
         const pendingQuantity = Number(pendingBatches[0]?.quantity || 0);
@@ -143,6 +144,31 @@ exports.recordConversion = async (req, res) => {
           error.statusCode = 409;
           throw error;
         }
+      }
+
+      let construction;
+      if (productSpecification) {
+        construction = {
+          constructionType: productSpecification.constructionType || 'regular',
+          jointType: productSpecification.jointType || 'stitched',
+          dieReference: productSpecification.dieReference || ''
+        };
+      } else if (productionPlan) {
+        construction = {
+          constructionType: productionPlan.constructionType || 'regular',
+          jointType: productionPlan.jointType || 'stitched',
+          dieReference: productionPlan.dieReference || ''
+        };
+      } else {
+        construction = normalizeBoxConstruction(req.body || {});
+      }
+      if (productionPlan && productSpecification &&
+          (construction.constructionType !== (productionPlan.constructionType || 'regular') ||
+           construction.jointType !== (productionPlan.jointType || 'stitched') ||
+           construction.dieReference !== (productionPlan.dieReference || ''))) {
+        const error = new Error('Selected BOM construction does not match the linked production plan.');
+        error.statusCode = 409;
+        throw error;
       }
 
       let consumption;
@@ -224,6 +250,7 @@ exports.recordConversion = async (req, res) => {
         },
         sourceSheetId: sheet._id,
         productSpecificationId: productSpecification ? productSpecification._id : null,
+        ...construction,
         productionPlanId: productionPlan ? productionPlan._id : null,
         bomSnapshot: productSpecification ? { productName: productSpecification.productName, ply: productSpecification.ply, sheetsPerBox: productSpecification.sheetsPerBox, expectedKgPerBox: productSpecification.expectedKgPerBox, expectedSheets: bomVariance.expectedSheets, expectedWeightKg: bomVariance.expectedWeightKg } : undefined,
         actualConsumption: productSpecification ? { sheetsConsumed, weightConsumedKg: consumption.consumedWeightKg } : undefined,
