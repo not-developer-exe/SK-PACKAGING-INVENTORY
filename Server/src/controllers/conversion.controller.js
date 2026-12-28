@@ -311,6 +311,7 @@ exports.recordConversion = async (req, res) => {
           costPerBox,
           costingStatus,
           productSpecificationId: productSpecification ? String(productSpecification._id) : null,
+          constructionType: construction.constructionType, jointType: construction.jointType, dieReference: construction.dieReference,
           productionPlanId: productionPlan ? String(productionPlan._id) : null,
           bomVariance
         }
