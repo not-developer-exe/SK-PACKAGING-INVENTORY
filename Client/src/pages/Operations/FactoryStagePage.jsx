@@ -9,9 +9,13 @@ const today = () => {
 };
 const qty = value => Number(value || 0).toLocaleString('en-IN');
 const isRs = stage => stage === 'rs';
+const isDieCut = stage => stage === 'die-cutting';
 
 export default function FactoryStagePage({ stage = 'rs' }) {
   const rsStage = isRs(stage);
+  const dieCutStage = isDieCut(stage);
+  const stageLabel = rsStage ? 'RS' : dieCutStage ? 'Die-cutting' : 'Stitching';
+  const readyEndpoint = rsStage ? '/factory-stages/rs/ready' : dieCutStage ? '/factory-stages/die-cutting/ready' : '/factory-stages/stitching/ready';
   const [batches, setBatches] = useState([]);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -30,7 +34,7 @@ export default function FactoryStagePage({ stage = 'rs' }) {
     setError('');
     try {
       const [queueResponse, historyResponse] = await Promise.all([
-        axiosClient.get(rsStage ? '/factory-stages/rs/ready' : '/factory-stages/stitching/ready'),
+        axiosClient.get(readyEndpoint),
         axiosClient.get('/factory-jobs/history')
       ]);
       const data = queueResponse.data;
@@ -72,13 +76,14 @@ export default function FactoryStagePage({ stage = 'rs' }) {
     try {
       const endpoint = rsStage
         ? '/factory-stages/' + selected._id + '/rs'
-        : '/factory-stages/' + selected._id + '/stitching';
+        : dieCutStage ? '/factory-stages/' + selected._id + '/die-cutting'
+          : '/factory-stages/' + selected._id + '/stitching';
       const { data } = await axiosClient.post(endpoint, {
         processDate: form.processDate, operatorName: form.operatorName.trim(),
         machineName: form.machineName.trim(), outputQuantity: enteredOutput,
         rejectedQuantity: enteredReject, notes: form.notes.trim()
       });
-      setSuccess(data.message || (rsStage ? 'RS completed.' : 'Stitching completed.'));
+      setSuccess(data.message || (rsStage ? 'RS completed.' : dieCutStage ? 'Die-cutting completed.' : 'Stitching completed.'));
       setForm(current => ({ ...current, batchId: '', operatorName: '', machineName: '', outputQuantity: '', rejectedQuantity: '0', notes: '' }));
       await load();
     } catch (err) {
@@ -93,11 +98,11 @@ export default function FactoryStagePage({ stage = 'rs' }) {
   return <div className="mx-auto max-w-6xl space-y-6">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <div className="flex items-center gap-2 text-sm font-semibold text-blue-700"><Scissors size={17}/>{rsStage ? 'After Rotary' : 'Final factory stage'}</div>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{rsStage ? 'RS' : 'Stitching'}</h1>
+        <div className="flex items-center gap-2 text-sm font-semibold text-blue-700"><Scissors size={17}/>{rsStage ? 'After Rotary' : dieCutStage ? 'Die-cut process' : 'Final factory stage'}</div>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{stageLabel}</h1>
         <p className="mt-1 max-w-2xl text-sm text-slate-500">{rsStage
           ? 'Record RS output from the Rotary queue. Good output and rejects must account for the full batch.'
-          : 'Record stitched boxes from the RS queue. Only accepted stitched boxes enter Finished Goods.'}</p>
+          : dieCutStage ? 'Record die-cut output from the RS queue. If the box also needs stitching, accepted die-cut output advances to Stitching; otherwise it enters Finished Goods.' : 'Record stitched boxes from the RS queue. Only accepted stitched boxes enter Finished Goods.'}</p>
       </div>
       <button type="button" onClick={load} disabled={loading || saving} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700"><RefreshCw size={15}/> Refresh queue</button>
     </header>
@@ -108,13 +113,13 @@ export default function FactoryStagePage({ stage = 'rs' }) {
     <div className="grid gap-3 sm:grid-cols-3">
       <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Waiting in this stage</p><p className="mt-1 text-2xl font-bold text-slate-900">{batches.length}</p><p className="text-xs text-slate-500">Production batches</p></div>
       <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Total input quantity</p><p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{qty(batches.reduce((sum, row) => sum + Number(rsStage ? row.quantityAtRotary : row.rsOutputQty), 0))}</p><p className="text-xs text-slate-500">Pieces waiting to process</p></div>
-      <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Finished Goods rule</p><p className="mt-1 text-sm font-semibold text-emerald-700">{rsStage ? 'Not created at RS' : 'Created only after stitching'}</p><p className="text-xs text-slate-500">Intermediate stock stays in WIP</p></div>
+      <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Finished Goods rule</p><p className="mt-1 text-sm font-semibold text-emerald-700">{rsStage ? 'Not created at RS' : dieCutStage ? 'After die-cutting (or later stitching)' : 'Created only after stitching'}</p><p className="text-xs text-slate-500">Intermediate stock stays in WIP</p></div>
     </div>
 
     <form onSubmit={submit} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
-      <div className="flex items-center gap-2"><ClipboardList size={18} className="text-blue-700"/><h2 className="font-semibold text-slate-900">Record {rsStage ? 'RS' : 'Stitching'} output</h2></div>
+      <div className="flex items-center gap-2"><ClipboardList size={18} className="text-blue-700"/><h2 className="font-semibold text-slate-900">Record {stageLabel} output</h2></div>
       <div className="grid gap-3 md:grid-cols-3">
-        <div className="md:col-span-2"><label className={label}>Pending WIP batch *</label><select required className={field} value={form.batchId} onChange={event => setForm({ ...form, batchId: event.target.value, outputQuantity: '', rejectedQuantity: '0' })}><option value="">Select batch waiting for {rsStage ? 'RS' : 'stitching'}</option>{batches.map(row => <option key={row._id} value={row._id}>{row.batchNumber} · {row.customerId?.name || 'Customer'} · {row.itemName} · {qty(rsStage ? row.quantityAtRotary : row.rsOutputQty)} pcs</option>)}</select></div>
+        <div className="md:col-span-2"><label className={label}>Pending WIP batch *</label><select required className={field} value={form.batchId} onChange={event => setForm({ ...form, batchId: event.target.value, outputQuantity: '', rejectedQuantity: '0' })}><option value="">Select batch waiting for {stageLabel.toLowerCase()}</option>{batches.map(row => <option key={row._id} value={row._id}>{row.batchNumber} · {row.customerId?.name || 'Customer'} · {row.itemName} · {row.constructionType === 'die_cut' ? 'Die-cut' : 'Regular'} · {qty(rsStage ? row.quantityAtRotary : row.rsOutputQty)} pcs</option>)}</select></div>
         <div><label className={label}>Process date *</label><input className={field} type="date" required value={form.processDate} onChange={event => setForm({ ...form, processDate: event.target.value })}/></div>
       </div>
 
@@ -122,6 +127,7 @@ export default function FactoryStagePage({ stage = 'rs' }) {
         <div><p className="text-xs text-slate-500">Customer</p><p className="mt-1 text-sm font-semibold text-slate-900">{selected.customerId?.name || '—'}</p></div>
         <div><p className="text-xs text-slate-500">Product</p><p className="mt-1 text-sm font-semibold text-slate-900">{selected.itemName}</p></div>
         <div><p className="text-xs text-slate-500">Ply / board</p><p className="mt-1 text-sm font-semibold text-slate-900">{selected.ply || '—'} ply</p></div>
+        <div><p className="text-xs text-slate-500">Construction / joint</p><p className="mt-1 text-sm font-semibold text-slate-900">{selected.constructionType === 'die_cut' ? 'Die-cut' : 'Regular'} · {selected.jointType || 'stitched'}</p>{selected.dieReference && <p className="text-xs text-slate-500">Die: {selected.dieReference}</p>}</div>
         <div><p className="text-xs text-slate-500">Box dimensions</p><p className="mt-1 text-sm font-semibold text-slate-900">{selected.dimensions ? [selected.dimensions.length, selected.dimensions.width, selected.dimensions.height].join(' × ') : '—'}</p></div>
         <div className="sm:col-span-4"><p className="text-xs text-slate-500">Quantity to account for</p><p className="mt-1 text-xl font-bold tabular-nums text-blue-900">{qty(requiredInput)} pieces</p></div>
       </div>}
@@ -134,24 +140,25 @@ export default function FactoryStagePage({ stage = 'rs' }) {
       </div>
       {selected && <p className={'rounded-lg p-3 text-sm ' + (balanced ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800')}>{qty(accounted)} / {qty(requiredInput)} pieces accounted for{balanced ? ' ✓' : ' · Adjust good output and rejects to match the batch quantity.'}</p>}
       <div><label className={label}>Notes</label><textarea maxLength={500} rows={2} className={field} value={form.notes} onChange={event => setForm({ ...form, notes: event.target.value })}/></div>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><p className="text-xs text-slate-500">{rsStage ? 'Accepted RS output advances to Stitching.' : 'Accepted stitched output creates the Finished Goods batch.'}</p><button disabled={saving || !selected || !balanced} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><CheckCircle2 size={16}/>{saving ? 'Saving…' : rsStage ? 'Complete RS' : 'Complete stitching'}</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><p className="text-xs text-slate-500">{rsStage ? 'Regular boxes advance to Stitching; die-cut boxes advance to Die-cutting.' : dieCutStage ? 'Accepted die-cut output goes to Stitching if the joint is stitched; otherwise it enters Finished Goods.' : 'Accepted stitched output creates the Finished Goods batch.'}</p><button disabled={saving || !selected || !balanced} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><CheckCircle2 size={16}/>{saving ? 'Saving…' : rsStage ? 'Complete RS' : 'Complete stitching'}</button></div>
     </form>
-    <section className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="mb-3 font-semibold text-slate-900">Pending queue</h2><div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left text-sm"><thead className="border-b text-xs uppercase text-slate-500"><tr><th className="py-2">Batch</th><th>Customer</th><th>Product</th><th>Input</th><th>Date</th></tr></thead><tbody>{batches.map(row => <tr key={row._id} className="border-b last:border-0"><td className="py-2 font-semibold">{row.batchNumber}</td><td>{row.customerId?.name || '—'}</td><td>{row.itemName}</td><td>{qty(rsStage ? row.quantityAtRotary : row.rsOutputQty)}</td><td>{new Date(rsStage ? row.rotaryDate : row.rsDate).toLocaleDateString('en-IN')}</td></tr>)}{!batches.length && <tr><td colSpan="5" className="py-6 text-center text-sm text-slate-400">No batches are waiting at this stage.</td></tr>}</tbody></table></div></section>
+    <section className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="mb-3 font-semibold text-slate-900">Pending queue</h2><div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left text-sm"><thead className="border-b text-xs uppercase text-slate-500"><tr><th className="py-2">Batch</th><th>Customer</th><th>Product / type</th><th>Input</th><th>Date</th></tr></thead><tbody>{batches.map(row => <tr key={row._id} className="border-b last:border-0"><td className="py-2 font-semibold">{row.batchNumber}</td><td>{row.customerId?.name || '—'}</td><td>{row.itemName}<div className="text-xs text-slate-500">{row.constructionType === 'die_cut' ? 'Die-cut' : 'Regular'} · {row.jointType || 'stitched'}{row.dieReference ? ' · ' + row.dieReference : ''}</div></td><td>{qty(rsStage ? row.quantityAtRotary : row.rsOutputQty)}</td><td>{new Date(rsStage ? row.rotaryDate : row.rsDate).toLocaleDateString('en-IN')}</td></tr>)}{!batches.length && <tr><td colSpan="5" className="py-6 text-center text-sm text-slate-400">No batches are waiting at this stage.</td></tr>}</tbody></table></div></section>
     <section className="rounded-2xl border border-slate-200 bg-white p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div><h2 className="font-semibold text-slate-900">Factory job register</h2><p className="mt-1 text-xs text-slate-500">Correct or reverse Rotary, RS and Stitching entries from the full WIP history.</p></div>
         <button type="button" onClick={load} disabled={loading || saving} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"><RefreshCw size={15}/> Refresh history</button>
       </div>
       <div className="overflow-x-auto"><table className="w-full min-w-[1050px] text-left text-sm">
-        <thead className="border-b bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-2">WIP batch</th><th className="p-2">Customer / item</th><th className="p-2">Rotary</th><th className="p-2">RS</th><th className="p-2">Stitching</th><th className="p-2">Status</th></tr></thead>
+        <thead className="border-b bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-2">WIP batch</th><th className="p-2">Customer / item</th><th className="p-2">Rotary</th><th className="p-2">RS</th><th className="p-2">Die-cutting</th><th className="p-2">Stitching</th><th className="p-2">Status</th></tr></thead>
         <tbody className="divide-y">{history.map(row => <tr key={row._id} className={row.status === 'voided' ? 'bg-slate-50 text-slate-400' : ''}>
           <td className="p-2 font-semibold">{row.batchNumber}</td>
           <td className="p-2"><div>{row.customerId?.name || '—'}</div><div className="text-xs text-slate-500">{row.itemName}</div></td>
           <td className="p-2"><div className="mb-1 text-xs text-slate-500">{new Date(row.rotaryDate).toLocaleDateString('en-IN')} · {qty(row.quantityAtRotary)} blanks</div><FactoryJobActions stage="rotary" job={row} label={row.batchNumber + ' · Rotary'} onChanged={load} compact/></td>
           <td className="p-2">{row.rsDate ? <><div className="mb-1 text-xs text-slate-500">{new Date(row.rsDate).toLocaleDateString('en-IN')} · {qty(row.rsOutputQty)} good</div><FactoryJobActions stage="rs" job={row} label={row.batchNumber + ' · RS'} onChanged={load} compact/></> : <span className="text-xs text-slate-400">Not recorded</span>}</td>
+          <td className="p-2">{row.dieCutDate ? <><div className="mb-1 text-xs text-slate-500">{new Date(row.dieCutDate).toLocaleDateString('en-IN')} · {qty(row.dieCutOutputQty)} good</div><FactoryJobActions stage="die-cutting" job={row} label={row.batchNumber + ' · Die-cutting'} onChanged={load} compact/></> : <span className="text-xs text-slate-400">Not recorded</span>}</td>
           <td className="p-2">{row.stitchingDate ? <><div className="mb-1 text-xs text-slate-500">{new Date(row.stitchingDate).toLocaleDateString('en-IN')} · {qty(row.stitchingOutputQty)} good</div><FactoryJobActions stage="stitching" job={row} label={row.batchNumber + ' · Stitching'} onChanged={load} compact/></> : <span className="text-xs text-slate-400">Not recorded</span>}</td>
-          <td className="p-2"><span className={'rounded-full px-2 py-1 text-xs font-semibold ' + (row.status === 'stitched' ? 'bg-emerald-50 text-emerald-700' : row.status === 'voided' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700')}>{row.status === 'rs_pending' ? 'Awaiting RS' : row.status === 'stitching_pending' ? 'Awaiting stitching' : row.status === 'stitched' ? 'Stitched' : 'Voided'}</span></td>
-        </tr>)}{!history.length && <tr><td colSpan="6" className="py-6 text-center text-sm text-slate-400">No factory WIP jobs recorded yet.</td></tr>}</tbody>
+          <td className="p-2"><span className={'rounded-full px-2 py-1 text-xs font-semibold ' + (row.status === 'stitched' ? 'bg-emerald-50 text-emerald-700' : row.status === 'voided' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700')}>{row.status === 'rs_pending' ? 'Awaiting RS' : row.status === 'stitching_pending' ? 'Awaiting stitching' : row.status === 'stitched' ? 'Stitched' : row.status === 'die_cutting_pending' ? 'Awaiting die-cutting' : row.status === 'die_cut' ? 'Die-cut complete' : 'Voided'}</span></td>
+        </tr>)}{!history.length && <tr><td colSpan="7" className="py-6 text-center text-sm text-slate-400">No factory WIP jobs recorded yet.</td></tr>}</tbody>
       </table></div>
     </section>
   </div>;
