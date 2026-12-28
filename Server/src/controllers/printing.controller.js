@@ -42,6 +42,7 @@ exports.getDuplexOptions = async (req, res) => {
   }
 };
 
+// One availability list for every printed batch, regardless of whether its source was reel-cut paper or received Duplex.
 exports.getPrintedBatches = async (req, res) => {
   try {
     const batches = await PrintedSheetBatch.find({
@@ -187,7 +188,7 @@ exports.recordPrinting = async (req, res) => {
       }, session);
       result = batch;
     });
-    return res.status(201).json({ message: sourceType === 'duplex' ? 'Duplex printing recorded. Printed Duplex sheets are now available for die-cut pasting.' : 'Printing recorded. Printed sheets are now available for pasting.', batch: result });
+    return res.status(201).json({ message: sourceType === 'duplex' ? 'Duplex printing recorded. These sheets are now in the shared printed-sheet inventory for regular or die-cut Pasting.' : 'Printing recorded. These sheets are now in the shared printed-sheet inventory for Pasting.', batch: result });
   } catch (error) {
     if (session.inTransaction()) await session.abortTransaction();
     console.error('[PRINTING] Save failed:', error.message);
