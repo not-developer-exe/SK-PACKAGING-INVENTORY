@@ -15,7 +15,8 @@ export const printingService = {
     return data.batches || [];
   },
   async recordRun(payload) {
-    const { data } = await axiosClient.post('/printing/runs', payload);
+    const endpoint = payload?.sourceType === 'duplex' ? '/printing/duplex-runs' : '/printing/runs';
+    const { data } = await axiosClient.post(endpoint, payload);
     return data;
   }
 };
