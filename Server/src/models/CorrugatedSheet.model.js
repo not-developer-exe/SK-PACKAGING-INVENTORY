@@ -11,7 +11,7 @@ const corrugatedSheetSchema = new mongoose.Schema({
   boxDimensions: { length: Number, width: Number, height: Number },
   constructionType: { type: String, enum: ['regular', 'die_cut'], default: 'regular', index: true },
   jointType: { type: String, enum: ['stitched', 'glued', 'locking'], default: 'stitched' },
-  dieReference: { type: String, trim: true, maxlength: 100, default: '' }
+  dieReference: { type: String, trim: true, maxlength: 100, default: '' },
   
   // Specifications
   ply: { type: Number, required: true, enum: [2, 3, 5, 7, 9] },
