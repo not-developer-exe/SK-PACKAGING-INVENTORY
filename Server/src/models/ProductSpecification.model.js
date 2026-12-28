@@ -6,6 +6,9 @@ const productSpecificationSchema = new mongoose.Schema({
   customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Party', required: true, index: true },
   productName: { type: String, required: true, trim: true, maxlength: 120 },
   ply: { type: Number, required: true, enum: [3, 5, 7, 9] },
+  constructionType: { type: String, enum: ['regular', 'die_cut'], default: 'regular', index: true },
+  jointType: { type: String, enum: ['stitched', 'glued', 'locking'], default: 'stitched' },
+  dieReference: { type: String, trim: true, maxlength: 100, default: '' },
   dimensions: {
     length: { type: Number, required: true, min: 0.01 },
     width: { type: Number, required: true, min: 0.01 },
