@@ -69,6 +69,9 @@ exports.getPrintingRuns = async (req, res) => {
 };
 
 exports.recordPrinting = async (req, res) => {
+  if (req.body?.sourceType === 'duplex' && req.allowDuplexPrinting !== true) {
+    return res.status(403).json({ message: 'Duplex printing must use the Pasting-authorized Duplex Printing action.' });
+  }
   const {
     sourceType = 'cut_sheet', cutSheetBatchId, duplexBatchId,
     printDate: rawPrintDate, operatorName, machineName = '',
@@ -195,6 +198,7 @@ exports.recordPrinting = async (req, res) => {
 };
 
 exports.recordDuplexPrinting = (req, res) => {
+  req.allowDuplexPrinting = true;
   req.body = { ...(req.body || {}), sourceType: 'duplex' };
   return exports.recordPrinting(req, res);
 };
