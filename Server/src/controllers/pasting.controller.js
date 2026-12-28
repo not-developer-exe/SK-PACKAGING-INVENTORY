@@ -322,6 +322,8 @@ exports.recordPasting = async (req, res) => {
     const sourceRate = source.costingStatus === 'available' ? num(source.unitCostPerKg) : 0;
     const facingRate = usingPrintedSheets ? num(facing.unitCostPerKg) : num(facing.ratePerKg);
     const sheetMaterialCost = Number((sourceUsedKg * sourceRate + facingUsedKg * facingRate).toFixed(2));
+    const dieCutCostingAvailable = source.costingStatus === 'available' && sourceRate > 0 &&
+      facingRate > 0;
     const existing = await PastingRun.countDocuments().session(session);
     const seq = await Sequence.findOneAndUpdate({ _id: 'pasting-run' },
       [{ $set: { value: { $add: [{ $max: [{ $ifNull: ['$value', existing] }, existing] }, 1] } } }],
@@ -364,7 +366,9 @@ exports.recordPasting = async (req, res) => {
       jointType: productSpecification?.jointType || 'stitched',
       dieReference: productSpecification?.dieReference || '',
       sheetCount: outCount, totalWeightKg: dec(outKg), unitCostPerKg: dec(unitCost),
-      costingStatus: source.costingStatus === 'available' ? 'available' : 'unavailable', status: 'available'
+      costingStatus: productSpecification
+        ? (dieCutCostingAvailable ? 'available' : 'unavailable')
+        : (source.costingStatus === 'available' ? 'available' : 'unavailable'), status: 'available'
     }], { session });
     run.outputSheetId = output._id;
     await run.save({ session });
