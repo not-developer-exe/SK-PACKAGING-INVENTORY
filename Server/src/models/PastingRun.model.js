@@ -17,7 +17,6 @@ const pastingRunSchema = new mongoose.Schema({
   constructionType: { type: String, enum: ['regular', 'die_cut'], default: 'regular', index: true },
   jointType: { type: String, enum: ['stitched', 'glued', 'locking'], default: 'stitched' },
   dieReference: { type: String, trim: true, maxlength: 100, default: '' },
-  outputSheetId: { type: mongoose.Schema.Types.ObjectId, ref: 'CorrugatedSheet', default: null }
   facingSourceType: { type: String, enum: ['received_material', 'printed_sheet'], default: 'received_material' },
   sheetsConsumed: { type: Number, required: true },
   facingSheetsConsumed: { type: Number, required: true },
