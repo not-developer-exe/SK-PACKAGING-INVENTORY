@@ -592,6 +592,53 @@ async function reverseDieCutting(req, session, batch, reason) {
   }, session);
 }
 
+async function reverseDieCutRun(req, session, run, reason) {
+  if (run.status !== 'completed' || !run.finishedBoxId) throw fail('This Die-cutting run has no completed Finished Goods record to reverse.');
+  const finished = await FinishedBox.findOne({ _id: run.finishedBoxId, ...companyFilter(req) }).session(session);
+  if (!finished || finished.status !== 'available' || Number(finished.quantityAvailable) !== Number(finished.quantityProduced)) {
+    throw fail('Finished Goods have been dispatched or changed. Resolve downstream stock before reversing Die-cutting.');
+  }
+  const downstream = await Dispatch.findOne({ 'boxes.boxId': finished._id }).session(session);
+  if (downstream) throw fail('Dispatch challan ' + (downstream.challanNumber || '') + ' references this batch. Resolve it before reversing Die-cutting.');
+  const source = await CorrugatedSheet.findOne({ _id: run.sourceSheetId, ...companyFilter(req) }).session(session);
+  if (!source || source.status === 'voided') throw fail('The pasted 3-ply source batch is missing or voided. Stock was not changed.');
+  const nextCount = Number(source.sheetCount) + Number(run.inputSheetCount);
+  const nextWeight = n(source.totalWeightKg) + n(run.inputWeightKg);
+  source.sheetCount = nextCount;
+  source.totalWeightKg = dec(nextWeight);
+  source.status = 'available';
+  await source.save({ session });
+  await logAdjustment(req, session, {
+    referenceId: source._id, referenceModel: 'CorrugatedSheet', itemType: 'sheet',
+    quantityChange: Number(run.inputSheetCount), weightChangeKg: n(run.inputWeightKg),
+    summary: source.ply + '-ply die-cut pasted sheet stock restored',
+    notes: 'Die-cutting run reversal ' + run.runNumber + '. Reason: ' + reason
+  });
+  const count = Number(finished.quantityProduced);
+  finished.quantityAvailable = 0;
+  finished.status = 'voided';
+  finished.voidedAt = new Date();
+  finished.voidReason = reason;
+  finished.voidedBy = req.user?._id;
+  await finished.save({ session });
+  await logAdjustment(req, session, {
+    referenceId: finished._id, referenceModel: 'FinishedBox', itemType: 'finished_good',
+    quantityChange: -count, weightChangeKg: 0,
+    summary: finished.batchNumber + ' Finished Goods quantity reversed',
+    notes: 'Die-cutting run reversal. Reason: ' + reason
+  });
+  run.status = 'voided';
+  run.voidedAt = new Date();
+  run.voidReason = reason;
+  run.voidedBy = req.user?._id;
+  await run.save({ session });
+  await writeAuditLog(req, {
+    action: 'factory.die_cutting.reversed', entityType: 'DieCutRun', entityId: run._id, entityLabel: run.runNumber,
+    summary: 'Reversed Die-cutting run ' + run.runNumber + '. Pasted sheet stock was restored.',
+    metadata: { reason, finishedBoxId: String(finished._id), sourceSheetId: String(source._id) }
+  }, session);
+}
+
 const editConfig = {
   cutting: { Model: CutSheetBatch, date: 'cutDate', text: { notes: 1000 } },
   corrugation: { Model: ProductionRun, date: 'runDate', text: { operatorName: 100, machineName: 100 }, enums: { shift: ['Day', 'Night'] } },
@@ -600,7 +647,7 @@ const editConfig = {
   rotary: { Model: BoxProductionBatch, date: 'rotaryDate', text: { rotaryOperator: 100, rotaryMachine: 100 }, numbers: { quantityAtRotary: { min: 1, integer: true } } },
   rs: { Model: BoxProductionBatch, date: 'rsDate', text: { rsOperator: 100, rsMachine: 100, rsNotes: 500 }, numbers: { rsOutputQty: { min: 1, integer: true }, rsRejectedQty: { min: 0, integer: true } } },
   stitching: { Model: BoxProductionBatch, date: 'stitchingDate', text: { stitchingOperator: 100, stitchingMachine: 100, stitchingNotes: 500 }, numbers: { stitchingOutputQty: { min: 1, integer: true }, stitchingRejectedQty: { min: 0, integer: true } } },
-  'die-cutting': { Model: BoxProductionBatch, date: 'dieCutDate', text: { dieCutOperator: 100, dieCutMachine: 100, dieCutNotes: 500 }, numbers: { dieCutOutputQty: { min: 1, integer: true }, dieCutRejectedQty: { min: 0, integer: true } } }
+  'die-cutting': { Model: DieCutRun, date: 'processDate', text: { operatorName: 100, machineName: 100, notes: 500 }, numbers: { goodBoxCount: { min: 1, integer: true }, rejectedSheetCount: { min: 0, integer: true } } }
 };
 
 exports.updateJob = async (req, res) => {
@@ -665,38 +712,36 @@ exports.updateJob = async (req, res) => {
           if (Number(plan.completedBoxes) + reserved + job.quantityAtRotary > Number(plan.plannedBoxes)) throw fail('Corrected Rotary quantity would exceed the remaining planned quantity.');
         }
       }
-      if (stage === 'die-cutting' && (body.dieCutOutputQty !== undefined || body.dieCutRejectedQty !== undefined)) {
-        if (!['die_cut', 'stitching_pending'].includes(job.status) || !job.dieCutDate) throw fail('Die-cutting quantities can only be corrected after Die-cutting is recorded.');
-        if (Number(job.dieCutOutputQty) + Number(job.dieCutRejectedQty) !== Number(job.rsOutputQty)) throw fail('Die-cut good output plus rejects must equal the RS output quantity.', 400);
-        if (job.status === 'die_cut' && job.finishedBoxId) {
-          const finished = await FinishedBox.findOne({ _id: job.finishedBoxId, ...companyFilter(req) }).session(session);
-          if (!finished || finished.status !== 'available' || Number(finished.quantityAvailable) !== Number(finished.quantityProduced)) throw fail('Finished Goods have changed or been dispatched. Die-cut quantities cannot be edited.');
-          const dispatch = await Dispatch.findOne({ 'boxes.boxId': finished._id }).session(session);
-          if (dispatch) throw fail('A Dispatch challan references this batch. Resolve it before editing Die-cutting.');
-          const oldGood = Number(finished.quantityProduced);
-          const newGood = Number(job.dieCutOutputQty);
-          const delta = newGood - oldGood;
-          if (job.productionPlanId && delta !== 0) {
-            const plan = await ProductionPlan.findOne({ _id: job.productionPlanId, ...companyFilter(req) }).session(session);
-            if (!plan || Number(plan.completedBoxes) + delta < 0 || Number(plan.completedBoxes) + delta > Number(plan.plannedBoxes)) throw fail('Corrected die-cut quantity would put the linked production plan outside its planned quantity.');
-            plan.completedBoxes = Number(plan.completedBoxes) + delta;
-            plan.status = plan.completedBoxes >= plan.plannedBoxes ? 'completed' : 'in_progress';
-            await plan.save({ session });
-          }
-          finished.quantityProduced = newGood;
-          finished.quantityAvailable = newGood;
-          const totalCost = Number(finished.costBreakdown?.totalCost ?? finished.materialCost ?? 0);
-          finished.costPerBox = newGood > 0 ? Number((totalCost / newGood).toFixed(4)) : 0;
-          finished.costBreakdown = { ...finished.costBreakdown, costPerBox: finished.costPerBox };
-          await finished.save({ session });
-          if (delta !== 0) await logAdjustment(req, session, {
-            referenceId: finished._id, referenceModel: 'FinishedBox', itemType: 'finished_good',
-            quantityChange: delta, weightChangeKg: 0,
-            summary: finished.batchNumber + ' corrected die-cut quantity',
-            notes: 'Die-cutting quantity correction. Reason: ' + reason
-          });
+      if (stage === 'die-cutting') {
+        if (job.status !== 'completed' || !job.finishedBoxId) throw fail('Only completed Die-cutting runs can be edited.');
+        const finished = await FinishedBox.findOne({ _id: job.finishedBoxId, ...companyFilter(req) }).session(session);
+        if (!finished || finished.status !== 'available' || Number(finished.quantityAvailable) !== Number(finished.quantityProduced)) {
+          throw fail('Finished Goods have changed or been dispatched. Die-cutting details cannot be edited.');
         }
-        if (Number(job.dieCutOutputQty) + Number(job.dieCutRejectedQty) !== Number(job.rsOutputQty)) throw fail('Die-cut good output plus rejects must equal RS output.', 400);
+        const dispatch = await Dispatch.findOne({ 'boxes.boxId': finished._id }).session(session);
+        if (dispatch) throw fail('A Dispatch challan references this Finished Goods batch. Resolve it before editing Die-cutting.');
+        if (Number(job.goodBoxCount) + Number(job.rejectedSheetCount) !== Number(job.inputSheetCount)) {
+          throw fail('Good boxes plus rejected sheets must equal the Die-cutting input quantity.', 400);
+        }
+        const oldGood = Number(finished.quantityProduced);
+        const newGood = Number(job.goodBoxCount);
+        const delta = newGood - oldGood;
+        finished.manufacturedAt = job.processDate;
+        finished.dieCutDate = job.processDate;
+        finished.dieCutOperator = job.operatorName;
+        finished.dieCutMachine = job.machineName;
+        finished.quantityProduced = newGood;
+        finished.quantityAvailable = newGood;
+        const totalCost = n(finished.costBreakdown?.totalCost ?? finished.materialCost ?? 0);
+        finished.costPerBox = newGood > 0 ? Number((totalCost / newGood).toFixed(4)) : 0;
+        finished.costBreakdown = { ...finished.costBreakdown, costPerBox: finished.costPerBox };
+        await finished.save({ session });
+        if (delta !== 0) await logAdjustment(req, session, {
+          referenceId: finished._id, referenceModel: 'FinishedBox', itemType: 'finished_good',
+          quantityChange: delta, weightChangeKg: 0,
+          summary: finished.batchNumber + ' corrected Die-cutting quantity',
+          notes: 'Die-cutting quantity correction. Reason: ' + reason
+        });
       }
       if (stage === 'rs' && (body.rsOutputQty !== undefined || body.rsRejectedQty !== undefined)) {
         if (job.dieCutDate) throw fail('Reverse Die-cutting before correcting RS quantities.');
@@ -838,10 +883,10 @@ exports.deleteJob = async (req, res) => {
         label = job.batchNumber;
         await reverseStitching(req, session, job, reason);
       } else if (stage === 'die-cutting') {
-        const job = await BoxProductionBatch.findOne({ _id: id, ...companyFilter(req) }).session(session);
-        if (!job) throw fail('Die-cutting job not found.', 404);
-        label = job.batchNumber;
-        await reverseDieCutting(req, session, job, reason);
+        const job = await DieCutRun.findOne({ _id: id, ...companyFilter(req) }).session(session);
+        if (!job) throw fail('Die-cutting run not found.', 404);
+        label = job.runNumber;
+        await reverseDieCutRun(req, session, job, reason);
       } else {
         throw fail('This factory stage does not support corrections.', 400);
       }
