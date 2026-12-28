@@ -4,7 +4,7 @@ import { partiesService } from '../../services/partiesService';
 import { productSpecificationService } from '../../services/productSpecificationService';
 
 const emptyForm = {
-  customerId: '', productName: '', ply: '3',
+  customerId: '', productName: '', ply: '3', constructionType: 'regular', jointType: 'stitched', dieReference: '',
   dimensions: { length: '', width: '', height: '' },
   sheetSpecification: { lengthInches: '', widthInches: '' },
   sheetsPerBox: '1', expectedKgPerBox: '', notes: ''
@@ -51,6 +51,9 @@ export default function ProductSpecificationPage() {
       customerId: product.customerId?._id || product.customerId || '',
       productName: product.productName,
       ply: String(product.ply),
+      constructionType: product.constructionType || 'regular',
+      jointType: product.jointType || 'stitched',
+      dieReference: product.dieReference || '',
       dimensions: {
         length: String(product.dimensions?.length || ''),
         width: String(product.dimensions?.width || ''),
@@ -145,6 +148,23 @@ export default function ProductSpecificationPage() {
           </label>
         </div>
 
+        <div className="grid gap-4 rounded-xl border border-blue-100 bg-blue-50/40 p-4 sm:grid-cols-3">
+          <div className="sm:col-span-3 text-xs font-bold uppercase tracking-wide text-blue-800">Box construction</div>
+          <label className="text-sm font-medium text-slate-700">Construction type *
+            <select required value={form.constructionType} onChange={e => setForm(current => ({ ...current, constructionType: e.target.value, jointType: e.target.value === 'die_cut' ? 'locking' : 'stitched', dieReference: e.target.value === 'die_cut' ? current.dieReference : '' }))} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2">
+              <option value="regular">Regular</option><option value="die_cut">Die-cut</option>
+            </select>
+          </label>
+          <label className="text-sm font-medium text-slate-700">Joint type *
+            <select required value={form.jointType} onChange={e => setField('jointType', e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2">
+              {(form.constructionType === 'die_cut' ? ['locking', 'glued', 'stitched'] : ['stitched']).map(value => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}
+            </select>
+          </label>
+          {form.constructionType === 'die_cut' ? <label className="text-sm font-medium text-slate-700">Die reference *
+            <input required maxLength="100" value={form.dieReference} onChange={e => setField('dieReference', e.target.value)} placeholder="e.g. DC-APPLE-04" className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2"/>
+          </label> : <div className="flex items-end text-xs text-slate-500">Regular boxes use the standard stitched joint.</div>}
+        </div>
+
         <div className="grid gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-3">
           <div className="sm:col-span-3 text-xs font-bold uppercase tracking-wide text-slate-500">Finished box dimensions (inches)</div>
           {['length','width','height'].map(key => <label key={key} className="text-sm font-medium capitalize text-slate-700">{key} *
@@ -181,12 +201,12 @@ export default function ProductSpecificationPage() {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1050px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr>
-              <th className="px-4 py-3">Customer / Product</th><th className="px-4 py-3">Box spec</th><th className="px-4 py-3">Sheet spec</th><th className="px-4 py-3 text-right">Sheets / box</th><th className="px-4 py-3 text-right">Expected kg / box</th><th className="px-4 py-3 text-right">Actions</th>
+              <th className="px-4 py-3">Customer / Product</th><th className="px-4 py-3">Box spec / construction</th><th className="px-4 py-3">Sheet spec</th><th className="px-4 py-3 text-right">Sheets / box</th><th className="px-4 py-3 text-right">Expected kg / box</th><th className="px-4 py-3 text-right">Actions</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
               {products.map(product => <tr key={product._id}>
                 <td className="px-4 py-3"><div className="font-semibold text-slate-900">{product.productName}</div><div className="text-xs text-slate-500">{product.customerId?.name || '—'} · {product.ply} Ply</div></td>
-                <td className="px-4 py-3">{product.dimensions?.length} × {product.dimensions?.width} × {product.dimensions?.height}</td>
+                <td className="px-4 py-3"><div>{product.dimensions?.length} × {product.dimensions?.width} × {product.dimensions?.height}</div><div className="mt-1 text-xs font-semibold text-blue-700">{product.constructionType === 'die_cut' ? 'Die-cut' : 'Regular'} · {(product.jointType || 'stitched').replace(/^./, c => c.toUpperCase())}{product.dieReference ? ' · Die ' + product.dieReference : ''}</div></td>
                 <td className="px-4 py-3">{product.sheetSpecification?.lengthInches} × {product.sheetSpecification?.widthInches}</td>
                 <td className="px-4 py-3 text-right tabular-nums">{number(product.sheetsPerBox,4)}</td>
                 <td className="px-4 py-3 text-right tabular-nums">{number(product.expectedKgPerBox,4)} kg</td>
