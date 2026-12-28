@@ -74,7 +74,7 @@ export default function FinishedGoodsPage() {
     const searchable = [
       row.batchNumber, row.itemName, row.customerId?.name, row.ply,
       row.dimensions?.length, row.dimensions?.width, row.dimensions?.height,
-      row.qualityStatus, row.qualityNotes
+      row.qualityStatus, row.qualityNotes, row.constructionType, row.jointType, row.dieReference
     ].join(' ').toLowerCase();
     return matchesStatus && matchesCustomer && (!search.trim() || searchable.includes(search.trim().toLowerCase()));
   }), [rows, filter, customerFilter, search]);
@@ -84,12 +84,16 @@ export default function FinishedGoodsPage() {
     filteredRows.forEach(row => {
       const dimensions = row.dimensions || {};
       const customerId = row.customerId?._id || row.customerId || 'unassigned';
-      const key = [customerId, row.itemName || 'Unnamed item', row.ply || '', dimensions.length || '', dimensions.width || '', dimensions.height || ''].join('|');
+      const constructionType = row.constructionType || 'regular';
+      const jointType = row.jointType || 'stitched';
+      const dieReference = row.dieReference || '';
+      const key = [customerId, row.itemName || 'Unnamed item', row.ply || '', dimensions.length || '', dimensions.width || '', dimensions.height || '', constructionType, jointType, dieReference].join('|');
       if (!map.has(key)) map.set(key, {
         key,
         customer: row.customerId?.name || 'Unassigned customer',
         itemName: row.itemName || 'Unnamed item',
         ply: row.ply || '—',
+        constructionType, jointType, dieReference,
         dimensions: [dimensions.length, dimensions.width, dimensions.height].filter(value => value !== undefined && value !== null).join(' × '),
         rows: []
       });
@@ -196,7 +200,7 @@ export default function FinishedGoodsPage() {
                   <div className="flex min-w-0 items-start gap-3">
                     <span className="mt-0.5 text-slate-400">{opened ? <ChevronDown size={18}/> : <ChevronRight size={18}/>}</span>
                     <span className="rounded-xl bg-slate-100 p-2.5 text-slate-700"><PackageCheck size={19}/></span>
-                    <div className="min-w-0"><p className="font-semibold text-slate-900">{group.itemName}</p><p className="mt-0.5 text-xs text-slate-500">{group.customer} · {group.ply}-ply · {group.dimensions || 'Dimensions not recorded'} in</p><p className="mt-1 text-xs text-slate-400">{group.batches} batches · {qty(group.produced)} produced</p></div>
+                    <div className="min-w-0"><p className="font-semibold text-slate-900">{group.itemName}</p><p className="mt-0.5 text-xs text-slate-500">{group.customer} · {group.ply}-ply · {group.dimensions || 'Dimensions not recorded'} in · {group.constructionType === 'die_cut' ? 'Die-cut' : 'Regular'} / {group.jointType}{group.dieReference ? ' · Die ' + group.dieReference : ''}</p><p className="mt-1 text-xs text-slate-400">{group.batches} batches · {qty(group.produced)} produced</p></div>
                   </div>
                   <div className="flex flex-wrap items-center gap-4 pl-9 sm:pl-0">
                     <div><p className="text-[11px] text-slate-500">Available</p><p className="text-lg font-bold tabular-nums text-slate-900">{qty(group.available)}</p></div>
@@ -212,11 +216,12 @@ export default function FinishedGoodsPage() {
                       const busy = updating === row._id;
                       return <article key={row._id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                         <div className="flex flex-wrap items-start justify-between gap-3">
-                          {row.factoryBatchId && <FactoryJobActions stage="stitching" job={row.factoryBatchId} label={row.batchNumber + ' · Stitching'} onChanged={load} compact/>}
+                          {row.factoryBatchId && <FactoryJobActions stage={row.constructionType === 'die_cut' && row.jointType !== 'stitched' ? 'die-cutting' : 'stitching'} job={row.factoryBatchId} label={row.batchNumber + (row.constructionType === 'die_cut' ? ' · Die-cutting' : ' · Stitching')} onChanged={load} compact/>}
                           <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Finished goods batch</p><h3 className="mt-1 text-base font-bold text-slate-900">{row.batchNumber}</h3><p className="mt-1 inline-flex items-center gap-1.5 text-xs text-slate-500"><CalendarDays size={13}/>{dateLabel(row.manufacturedAt)}</p></div>
                           <span className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold ring-1 ring-inset ' + statusStyle(status)}>{status === 'approved' ? <CheckCircle2 size={13}/> : status === 'rejected' ? <XCircle size={13}/> : <Clock3 size={13}/>} {statusLabel(status)}</span>
                         </div>
                         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                          <div className="rounded-lg bg-blue-50 p-2.5"><p className="text-[11px] text-blue-700">Construction / joint</p><p className="mt-1 text-sm font-bold text-slate-900">{row.constructionType === 'die_cut' ? 'Die-cut' : 'Regular'} / {row.jointType || 'stitched'}</p>{row.dieReference && <p className="text-xs text-slate-500">Die: {row.dieReference}</p>}</div>
                           <div className="rounded-lg bg-slate-50 p-2.5"><p className="text-[11px] text-slate-500">Produced</p><p className="mt-1 font-bold tabular-nums text-slate-900">{qty(row.quantityProduced)}</p></div>
                           <div className="rounded-lg bg-slate-50 p-2.5"><p className="text-[11px] text-slate-500">Available</p><p className="mt-1 font-bold tabular-nums text-slate-900">{qty(row.quantityAvailable)}</p></div>
                           <div className="rounded-lg bg-slate-50 p-2.5"><p className="text-[11px] text-slate-500">Cost / box</p><p className="mt-1 font-bold tabular-nums text-slate-900">{row.costingStatus === 'available' ? money(row.costPerBox) : '—'}</p></div>
