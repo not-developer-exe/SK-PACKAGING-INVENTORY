@@ -89,13 +89,13 @@ export default function FactoryWorkPage() {
       </div>
     </section>}
 
-    {canView(user, 'conversion.view') && <section className="space-y-3">
+    {(canView(user, 'conversion.view') || canView(user, 'pasting.view') || canView(user, 'reelCutting.view')) && <section className="space-y-3">
       <div><h2 className="text-lg font-semibold text-slate-900">Die-cut box manufacturing</h2><p className="text-sm text-slate-500">This is a separate route from normal boxes: 2-ply corrugated + printed Duplex → Pasting → Die-cutting → Finished Goods. It bypasses Rotary, RS and Stitching.</p></div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {(canView(user, 'pasting.view') || canView(user, 'reelCutting.view')) && <ActivityCard step={{ title: 'Duplex Printing', detail: 'Print received Duplex sheets and create a dedicated printed-Duplex stock batch.', path: '/operations/printing', icon: Printer }} compact/>}
         {canView(user, 'pasting.view') && <ActivityCard step={{ title: 'Die-cut Pasting', detail: 'Select a die-cut BOM and combine printed Duplex with matching 2-ply corrugated sheets.', path: '/operations/pasting', icon: Layers }} compact/>}
-        <ActivityCard step={{ title: 'Die-cutting', detail: 'Consume pasted 3-ply stock using its saved die reference and create Finished Goods.', path: '/operations/die-cutting', icon: Scissors }} compact/>
-        <ActivityCard step={{ title: 'Finished Goods', detail: 'Quality-check die-cut batches and release approved stock for dispatch.', path: '/operations/finished-goods', icon: PackageCheck }} compact/>
+        {canView(user, 'conversion.view') && <ActivityCard step={{ title: 'Die-cutting', detail: 'Consume pasted 3-ply stock using its saved die reference and create Finished Goods.', path: '/operations/die-cutting', icon: Scissors }} compact/>}
+        {(canView(user, 'conversion.view') || canView(user, 'dispatch.view')) && <ActivityCard step={{ title: 'Finished Goods', detail: 'Quality-check die-cut batches and release approved stock for dispatch.', path: '/operations/finished-goods', icon: PackageCheck }} compact/>}
       </div>
     </section>}
 
