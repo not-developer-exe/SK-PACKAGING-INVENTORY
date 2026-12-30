@@ -228,7 +228,6 @@ export default function ReportCentrePage() {
     setQuery('');
   };
 
-  const activeParty = parties.find(party => party._id === partyId);
   const dataReports = reports;
 
   return (
