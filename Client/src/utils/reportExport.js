@@ -5,7 +5,7 @@ const safeFileName = value => String(value || 'business-report')
 
 const csvValue = value => {
   let text = value === null || value === undefined ? '' : String(value);
-  if (/^[\s]*[=+@-]/.test(text)) text = "'" + text;
+  if (typeof value === 'string' && /^[\s]*[=+@-]/.test(text)) text = "'" + text;
   return '"' + text.replace(/"/g, '""') + '"';
 };
 
