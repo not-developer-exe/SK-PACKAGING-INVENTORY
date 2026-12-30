@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { RefreshCw, PackageCheck, AlertTriangle, CalendarDays, Layers3 } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import DateRangeFilter from '../../components/DateRangeFilter';
+import ReportExportActions from '../../components/ReportExportActions';
 
 const money = value => '₹' + Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const number = value => Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 3 });
@@ -47,6 +48,7 @@ export default function InventoryValuationPage() {
         <Metric icon={CalendarDays} label="As-of date" value={new Date(data.asOf).toLocaleDateString('en-IN')} detail="Live inventory snapshot" />
       </div>
       {!valuation.complete && <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Valuation is incomplete. Some stock lines have no usable cost rate; these are listed as pending and are not included in the known stock value.</p>}
+      <ReportExportActions title="Current inventory valuation" subtitle={`Snapshot as of ${new Date(data.asOf).toLocaleDateString("en-IN")}`} columns={[{key:"category",label:"Stock category"},{key:"quantity",label:"Quantity"},{key:"unit",label:"Unit"},{key:"averageRate",label:"Average rate"},{key:"stockValue",label:"Stock value"},{key:"costingStatus",label:"Costing status"}]} rows={rows}/>
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="border-b border-slate-100 p-4"><h2 className="font-semibold text-slate-900">Current stock valuation</h2><p className="text-xs text-slate-500">Quantity is current on-hand balance. Rates use recorded batch or average material costs.</p></div>
         <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm">
@@ -55,6 +57,7 @@ export default function InventoryValuationPage() {
           {!rows.length && <tr><td colSpan={6} className="p-8 text-center text-slate-500">No current inventory found.</td></tr>}</tbody>
         </table></div>
       </section>
+      <ReportExportActions title="Stock movement report" subtitle={`Period: ${from || "All dates"} ${to ? "to " + to : ""} · Grouped by ${groupBy}`} columns={[{key:"key",label:"Date / month"},{key:"stockMovements",label:"Stock movements"},{key:"weightInKg",label:"Net weight change kg"},{key:"quantityChange",label:"Net quantity change"},{key:"rawMaterialMovements",label:"Raw material movements"},{key:"rawMaterialQuantity",label:"Raw material quantity change"},{key:"rawMaterialValue",label:"Raw material value"}]} rows={movements}/>
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4"><div><h2 className="font-semibold text-slate-900">Daily / monthly stock movement</h2><p className="text-xs text-slate-500">Quantity and weight movements; this is not a historical closing valuation.</p></div>
           <div className="flex gap-2">{[['day','Daily'],['month','Monthly']].map(([value,label]) => <button key={value} onClick={() => { setGroupBy(value); load({ from, to, groupBy: value }); }} className={'rounded-lg px-3 py-2 text-sm font-medium ' + (groupBy === value ? 'bg-blue-600 text-white' : 'border border-slate-200 text-slate-600')}>{label}</button>)}</div>

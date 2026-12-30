@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { RefreshCw, TrendingUp, Receipt, Package, Wallet, Landmark } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import { toLocalDateInput, localMonthStartInput } from '../../lib/date';
+import ReportExportActions from '../../components/ReportExportActions';
 
 const money = (value) => '₹' + Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const today = new Date();
@@ -32,6 +33,18 @@ export default function ProfitLossPage() {
   useEffect(() => { loadReport(); }, []);
 
   const rows = group === 'party' ? report?.partyWise || [] : group === 'daily' ? report?.daily || [] : report?.monthly || [];
+  const exportColumns = [
+    { key: group === 'party' ? 'partyName' : 'key', label: group === 'party' ? 'Customer' : 'Period' },
+    { key: 'invoiceCount', label: 'Invoices' },
+    { key: 'revenue', label: 'Sales' },
+    { key: 'costOfGoods', label: 'Cost of goods' },
+    { key: 'grossProfit', label: 'Material gross profit' },
+    { key: 'operatingExpenses', label: 'Operating expenses' },
+    { key: 'operatingProfit', label: 'Operating profit' },
+    { key: 'scrapRevenue', label: 'Scrap proceeds' },
+    { key: 'thakRevenue', label: 'Thak proceeds' },
+    { key: 'balanceDue', label: 'Balance due' }
+  ];
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -74,6 +87,7 @@ export default function ProfitLossPage() {
                 <button type="button" onClick={() => setGroup('monthly')} className={'rounded-lg px-3 py-2 text-sm ' + (group === 'monthly' ? 'bg-blue-600 text-white' : 'border border-slate-200 text-slate-600')}>Monthly</button>
                 <button type="button" onClick={() => setGroup('party')} className={'rounded-lg px-3 py-2 text-sm ' + (group === 'party' ? 'bg-blue-600 text-white' : 'border border-slate-200 text-slate-600')}>Party-wise</button>
               </div>
+              <ReportExportActions title={'Profit and Loss - ' + group} subtitle={'Period: ' + from + ' to ' + to} columns={exportColumns} rows={rows} summaryLines={[['Sales', money(report.summary.revenue)], ['Material gross profit', money(report.summary.grossProfit)], ['Operating profit', money(report.summary.operatingProfit)], ['Net profit before tax', money(report.summary.netProfitBeforeTax)]] .map(([label,value]) => label + ': ' + value)} />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[720px] text-left text-sm">

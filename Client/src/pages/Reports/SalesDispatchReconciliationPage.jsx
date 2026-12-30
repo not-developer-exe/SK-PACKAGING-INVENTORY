@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { RefreshCw, Truck, FileCheck2, AlertTriangle, IndianRupee } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import DateRangeFilter from '../../components/DateRangeFilter';
+import ReportExportActions from '../../components/ReportExportActions';
 
 const money = value => '₹' + Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const qty = value => Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -45,6 +46,7 @@ export default function SalesDispatchReconciliationPage() {
         <Metric icon={IndianRupee} label="Recorded gross profit" value={money(totals.grossProfit)} detail={totals.uncostedInvoices + ' invoices pending costing'} />
         <Metric icon={FileCheck2} label="Costing coverage" value={totals.grossProfitCoveragePercent + '%'} detail="Invoices with a stored cost snapshot" />
       </div>
+      <ReportExportActions title="Sales and dispatch reconciliation" subtitle={`Dispatch period: ${from || "All dates"} ${to ? "to " + to : ""}`} columns={[{key:"challanNumber",label:"Challan"},{key:"dispatchDate",label:"Dispatch date"},{key:"customer",label:"Customer"},{key:"dispatchStatus",label:"Dispatch status"},{key:"dispatchedBoxes",label:"Boxes"},{key:"invoiceNumber",label:"Invoice"},{key:"invoiceStatus",label:"Invoice status"},{key:"taxableSales",label:"Taxable sales"},{key:"gst",label:"GST"},{key:"invoiceTotal",label:"Invoice total"},{key:"payments",label:"Paid"},{key:"outstanding",label:"Due"},{key:"grossProfit",label:"Gross profit"},{key:"issues",label:"Issues",value:row=>(row.issues||[]).join("; ")}]} rows={rows}/>
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="border-b border-slate-100 p-4"><h2 className="font-semibold text-slate-900">Challan-wise reconciliation</h2><p className="text-xs text-slate-500">Selected period is based on dispatch date. Linked invoice dates may be outside this period.</p></div>
         <div className="overflow-x-auto"><table className="w-full min-w-[1450px] text-left text-sm">

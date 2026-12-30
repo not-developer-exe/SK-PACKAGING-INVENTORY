@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { wasteService } from '../../services/wasteService';
 import DateRangeFilter from '../../components/DateRangeFilter';
+import ReportExportActions from '../../components/ReportExportActions';
 import { IndianRupee, Loader2 } from 'lucide-react';
 
 const localToday = () => {
@@ -138,6 +139,9 @@ export default function WasteRegisterPage() {
         <button onClick={() => setActiveTab('thak')} className={'px-4 py-2 text-sm font-medium ' + (activeTab === 'thak' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-slate-500')}>Thak Weighing Log</button>
       </div>
 
+      <ReportExportActions title={activeTab === 'thak' ? 'Thak weighing register' : 'Scrap and Thak sales register'} subtitle={`Period: ${from || 'All dates'} ${to ? 'to ' + to : ''}`} columns={activeTab === 'thak'
+        ? [{key:'entryDate',label:'Date',value:row=>row.entryDate||row.createdAt},{key:'entryType',label:'Entry type'},{key:'weightKg',label:'Weight kg'},{key:'ratePerKg',label:'Rate per kg'},{key:'totalValue',label:'Value'},{key:'notes',label:'Notes'}]
+        : [{key:'saleDate',label:'Date'},{key:'saleType',label:'Category'},{key:'buyerName',label:'Buyer'},{key:'weightSoldKg',label:'Weight sold kg'},{key:'ratePerKg',label:'Rate per kg'},{key:'totalAmount',label:'Amount'}]} rows={activeTab === 'thak' ? (data.thakEntries||[]) : sales}/>
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         {activeTab === 'thak' ? (
           <table className="w-full text-left text-sm">

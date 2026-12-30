@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { RefreshCw, TrendingUp, Package, Factory, Truck, Receipt, Wallet, Trash2 } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import DateRangeFilter from '../../components/DateRangeFilter';
+import ReportExportActions from '../../components/ReportExportActions';
 
 const money = value => '₹' + Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const qty = value => Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 3 });
@@ -34,6 +35,7 @@ export default function PeriodActivityPage() {
     : view === 'party' ? report?.partyWise || []
     : view === 'vendors' ? report?.vendors || []
     : report?.scrapBuyers || [];
+  const activityColumns = rows.length ? Object.keys(rows[0]).map(key => ({ key, label: key.replaceAll(/([A-Z])/g, ' $1').replaceAll('_', ' ').replace(/^./, value => value.toUpperCase()) })) : [];
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -73,6 +75,7 @@ export default function PeriodActivityPage() {
                   ['vendors', 'Vendors'], ['scrap', 'Scrap buyers']
                 ].map(([key, label]) => <button key={key} onClick={() => setView(key)} className={'rounded-lg px-3 py-2 text-sm font-medium ' + (view === key ? 'bg-blue-600 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50')}>{label}</button>)}
               </div>
+              <ReportExportActions title={'Factory activity - ' + view} subtitle={`Period: ${from || 'All dates'} ${to ? 'to ' + to : ''}`} columns={activityColumns} rows={rows}/>
             </div>
             <div className="overflow-x-auto">
               {view === 'daily' || view === 'monthly' ? (
