@@ -40,5 +40,5 @@ test('purchase stock-inward value includes material value and recorded charges',
       { totalWeightKg: 100, ratePerKg: 20, freightCharges: 250, otherCharges: 50 },
       { totalWeightKg: 50, ratePerKg: 22, freightCharges: 100, otherCharges: 0 }
     ]
-  }), 5400);
+  }), 3500);
 });
