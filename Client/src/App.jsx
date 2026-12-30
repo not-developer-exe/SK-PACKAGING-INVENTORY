@@ -45,6 +45,7 @@ const ProductionIntelligencePage = React.lazy(() => import('./pages/Production/P
 const FinancialHealthPage = React.lazy(() => import('./pages/Reports/FinancialHealthPage'));
 const InventoryValuationPage = React.lazy(() => import('./pages/Reports/InventoryValuationPage'));
 const SalesDispatchReconciliationPage = React.lazy(() => import('./pages/Reports/SalesDispatchReconciliationPage'));
+const ReportCentrePage = React.lazy(() => import('./pages/Reports/ReportCentrePage'));
 const NSBOverviewPage = React.lazy(() => import('./pages/NSB/NSBOverviewPage'));
 const FinancePage = React.lazy(() => import('./pages/Finance/FinancePage'));
 const CompanyProfilePage = React.lazy(() => import('./pages/Settings/CompanyProfilePage'));
@@ -135,6 +136,7 @@ function Sidebar({ mobileOpen, onClose }) {
       { name: 'Bank & Cash', path: '/finance', icon: Wallet, permission: 'finance.view' },
       { name: 'Stock Reconciliation', path: '/admin/stock-reconciliation', icon: ClipboardCheck, permission: 'stockReconciliation.view' },
       ...(user?.role === 'admin' ? [{ name: 'Firm Details', path: '/settings/company', icon: Building2 }] : []),
+      { name: 'Reports Centre', path: '/reports', icon: ChartNoAxesCombined, permission: 'reports.view' },
       { name: 'Customer & Supplier Dues', path: '/reports/financial-health', icon: Wallet, permission: 'reports.view' },
       { name: 'Profit & Loss', path: '/reports/profit-loss', icon: ChartNoAxesCombined, permission: 'reports.view' },
       { name: 'Daily & Monthly Reports', path: '/reports/activity', icon: ChartNoAxesCombined, permission: 'reports.view' },
@@ -364,7 +366,7 @@ function AppLayout() {
     '/operations/printing': 'Printing', '/operations/pasting': 'Pasting',
     '/operations/conversion': 'Rotary', '/operations/rs': 'RS', '/operations/stitching': 'Stitching',
     '/operations/dispatch': 'Dispatch', '/operations/finished-goods': 'Finished goods',
-    '/expenses': 'Expenses', '/finance': 'Bank & cash', '/reports/profit-loss': 'Profit & loss',
+    '/expenses': 'Expenses', '/finance': 'Bank & cash', '/reports': 'Reports centre', '/reports/profit-loss': 'Profit & loss',
     '/reports/financial-health': 'Party dues', '/reports/activity': 'Activity reports',
     '/reports/inventory-valuation': 'Inventory valuation', '/reports/sales-reconciliation': 'Sales reconciliation',
     '/admin/opening-stock': 'Opening stock', '/admin/users': 'User management',
@@ -457,6 +459,7 @@ export default function App() {
           <Route path="b-sales/new" element={<RequirePermission permission="sales.create"><CreateInvoicePage workspace="sk-b-sales" /></RequirePermission>} />
           <Route path="b-sales/manual-new" element={<RequirePermission permission="sales.create"><ManualInvoicePage workspace="sk-b-sales" /></RequirePermission>} />
           <Route path="b-sales/:id" element={<RequirePermission permission="sales.view"><InvoiceDetailPage workspace="sk-b-sales" /></RequirePermission>} />
+          <Route path="reports" element={<RequirePermission permission="reports.view"><ReportCentrePage /></RequirePermission>} />
           <Route path="reports/profit-loss" element={<RequirePermission permission="reports.view"><ProfitLossPage /></RequirePermission>} />
           <Route path="reports/financial-health" element={<RequirePermission permission="reports.view"><FinancialHealthPage /></RequirePermission>} />
           <Route path="reports/activity" element={<RequirePermission permission="reports.view"><PeriodActivityPage /></RequirePermission>} />
