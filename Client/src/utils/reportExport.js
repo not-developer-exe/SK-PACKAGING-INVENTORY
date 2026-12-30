@@ -29,8 +29,8 @@ export function downloadCsv(fileName, columns, rows) {
 function clipText(doc, value, maxWidth) {
   let text = String(value ?? '');
   if (doc.getTextWidth(text) <= maxWidth) return text;
-  while (text.length > 2 && doc.getTextWidth(text + '…') > maxWidth) text = text.slice(0, -1);
-  return text + '…';
+  while (text.length > 2 && doc.getTextWidth(text + '...') > maxWidth) text = text.slice(0, -1);
+  return text + '...';
 }
 
 export function downloadPdf(fileName, title, subtitle, columns, rows, summaryLines = []) {
