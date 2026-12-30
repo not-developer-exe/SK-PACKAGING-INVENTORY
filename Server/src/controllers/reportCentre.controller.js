@@ -47,9 +47,8 @@ exports.getReportParties = async (req, res) => {
   try {
     const parties = await Party.find({
       ...companyFilter(req),
-      isActive: { $ne: false },
       type: { $in: ['Customer', 'Supplier', 'Both'] }
-    }).select('name type').sort({ name: 1 }).lean();
+    }).select('name type isActive').sort({ name: 1 }).lean();
     return res.json({ parties });
   } catch (error) {
     console.error('[REPORT CENTRE] Party options failed:', error.message);
@@ -127,7 +126,7 @@ exports.getPurchaseRegister = async (req, res) => {
     const partyFilter = {
       $and: [
         companyFilter(req),
-        { isActive: { $ne: false }, type: { $in: ['Supplier', 'Both'] } },
+        { type: { $in: ['Supplier', 'Both'] } },
         ...(partyId ? [{ _id: partyId }] : [])
       ]
     };
