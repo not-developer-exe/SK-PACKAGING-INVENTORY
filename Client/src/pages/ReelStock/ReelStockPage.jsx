@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect } from "react";
 import { Search, CalendarDays, Loader2, Pencil, X, Scale } from "lucide-react";
 import { inventoryService } from "../../services/inventoryService";
+import PortalDialog from "../../components/PortalDialog";
 
 export default function ReelStockPage() {
   const [reels, setReels] = useState([]);
@@ -211,24 +212,94 @@ export default function ReelStockPage() {
       </section>
 
       {editingReel && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !correctionBusy) setEditingReel(null); }}>
-          <form onSubmit={submitWeightCorrection} className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl">
+        <PortalDialog
+          onClose={() => setEditingReel(null)}
+          preventClose={correctionBusy}
+          labelledBy="reel-weight-dialog-title"
+          describedBy="reel-weight-dialog-description"
+          panelClassName="max-w-lg"
+        >
+          <form onSubmit={submitWeightCorrection} className="min-h-0 space-y-4 overflow-y-auto p-5">
             <div className="flex items-start justify-between gap-3">
-              <div><div className="flex items-center gap-2 text-blue-700"><Scale size={17} /><span className="text-xs font-semibold uppercase tracking-wide">Reel weight correction</span></div><h3 className="mt-1 text-xl font-bold text-slate-900">{editingReel.reelCode}</h3><p className="mt-1 text-sm text-slate-500">{editingReel.reelWidthInches}" · BF {editingReel.bf} · {editingReel.gsm} GSM · {editingReel.quality}</p></div>
-              <button type="button" onClick={() => setEditingReel(null)} disabled={correctionBusy} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
+              <div>
+                <div className="flex items-center gap-2 text-blue-700">
+                  <Scale size={17} />
+                  <span className="text-xs font-semibold uppercase tracking-wide">Reel weight correction</span>
+                </div>
+                <h3 id="reel-weight-dialog-title" className="mt-1 text-xl font-bold text-slate-900">{editingReel.reelCode}</h3>
+                <p id="reel-weight-dialog-description" className="mt-1 text-sm text-slate-500">
+                  {editingReel.reelWidthInches}" · BF {editingReel.bf} · {editingReel.gsm} GSM · {editingReel.quality}
+                </p>
+              </div>
+              <button type="button" onClick={() => setEditingReel(null)} disabled={correctionBusy} aria-label="Close weight correction" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 disabled:opacity-50">
+                <X size={18} />
+              </button>
             </div>
-            <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-sm">
-              <div><p className="text-xs text-slate-500">Current original</p><p className="mt-1 font-semibold tabular-nums">{getWeight(editingReel.originalWeightKg).toFixed(3)} kg</p></div>
-              <div><p className="text-xs text-slate-500">Current remaining</p><p className="mt-1 font-semibold tabular-nums">{getWeight(editingReel.remainingWeightKg).toFixed(3)} kg</p></div>
+
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-sm">
+              <div>
+                <p className="text-xs text-slate-500">Current original</p>
+                <p className="mt-1 font-semibold tabular-nums">{getWeight(editingReel.originalWeightKg).toFixed(3)} kg</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Current remaining</p>
+                <p className="mt-1 font-semibold tabular-nums">{getWeight(editingReel.remainingWeightKg).toFixed(3)} kg</p>
+              </div>
             </div>
-            <label className="mt-4 block text-sm font-medium text-slate-700">Correct original received weight (kg)<input type="number" required min="0.001" step="0.001" value={correctedWeight} onChange={(event) => setCorrectedWeight(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-lg font-semibold tabular-nums outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" /></label>
-            <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs leading-5 text-blue-900"><strong>Stock impact:</strong> The difference is added to or deducted from remaining stock as well. Already-recorded consumption is preserved. This correction marks the weight as verified.</div>
-            <label className="mt-4 block text-sm font-medium text-slate-700">Reason for correction<textarea required minLength={5} maxLength={500} rows={2} value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500" /></label>
-            {correctionError && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{correctionError}</p>}
-            <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={correctionBusy} onClick={() => setEditingReel(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600">Cancel</button><button type="submit" disabled={correctionBusy} className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{correctionBusy && <Loader2 size={15} className="animate-spin" />}{correctionBusy ? "Saving..." : "Save correction"}</button></div>
+
+            <label className="block text-sm font-medium text-slate-700">
+              Correct original received weight (kg)
+              <input
+                type="number"
+                required
+                min="0.001"
+                step="0.001"
+                value={correctedWeight}
+                onChange={(event) => setCorrectedWeight(event.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-lg font-semibold tabular-nums outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              />
+            </label>
+
+            <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs leading-5 text-blue-900">
+              <strong>Stock impact:</strong> The difference is added to or deducted from remaining stock as well. Already-recorded consumption is preserved. This correction marks the weight as verified.
+            </div>
+
+            <label className="block text-sm font-medium text-slate-700">
+              Reason for correction
+              <textarea
+                required
+                minLength={5}
+                maxLength={500}
+                rows={2}
+                value={correctionReason}
+                onChange={(event) => setCorrectionReason(event.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
+              />
+            </label>
+
+            {correctionError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{correctionError}</p>}
+
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                disabled={correctionBusy}
+                onClick={() => setEditingReel(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={correctionBusy}
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {correctionBusy && <Loader2 size={15} className="animate-spin" />}
+                {correctionBusy ? "Saving..." : "Save correction"}
+              </button>
+            </div>
           </form>
-        </div>
-      )}
+        </PortalDialog>
+      )}}
     </div>
   );
 }
