@@ -299,7 +299,7 @@ export default function ReelStockPage() {
             </div>
           </form>
         </PortalDialog>
-      )}}
+      )}
     </div>
   );
 }
