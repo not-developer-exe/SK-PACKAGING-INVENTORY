@@ -6,6 +6,8 @@ const Sequence = require('../models/Sequence.model');
 const AuditLog = require('../models/AuditLog.model');
 const { calculateReelReconciliation } = require('../utils/reelReconciliation');
 const { buildDateRangeFilter, isValidDateOnly } = require('../utils/dateFilters');
+const { calculateReelWeightCorrection } = require('../utils/reelWeightCorrection');
+const writeAuditLog = require('../utils/writeAuditLog');
 
 const companyFilter = () => ({ $or: [{ companyKey: 'sk-packaging' }, { companyKey: { $exists: false } }] });
 
@@ -180,6 +182,115 @@ exports.postStockReconciliation = async (req, res) => {
     const clientError = Boolean(error.statusCode) || error.name === 'ValidationError' || error.name === 'CastError' || /no longer active|cannot exceed|Stock changed/.test(error.message);
     const statusCode = error.statusCode || (clientError ? 409 : 500);
     return res.status(statusCode).json({ message: clientError ? error.message : 'Reconciliation failed. No stock changes were committed.' });
+  } finally {
+    await session.endSession();
+  }
+};
+
+
+// Correct the received weight of an active reel without rewriting its inward receipt.
+// Applying the same delta to remaining stock preserves the quantity already recorded as consumed.
+exports.correctReelOriginalWeight = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: 'Invalid reel ID.' });
+  }
+
+  const newOriginalWeightKg = asNumber(req.body?.newOriginalWeightKg);
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (!Number.isFinite(newOriginalWeightKg) || newOriginalWeightKg <= 0 || reason.length < 5 || reason.length > 500) {
+    return res.status(400).json({ message: 'Enter a positive corrected original weight and a reason of 5–500 characters.' });
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    let result;
+    await session.withTransaction(async () => {
+      const reel = await ReelUnit.findOne({
+        _id: req.params.id,
+        status: { $in: ['available', 'partial'] },
+        ...companyFilter()
+      }).session(session);
+
+      if (!reel) {
+        const error = new Error('This reel is not active in stock. Only available or partially used reels can be corrected here.');
+        error.statusCode = 404;
+        throw error;
+      }
+
+      const oldOriginalWeightKg = Number(reel.originalWeightKg.toString());
+      const oldRemainingWeightKg = Number(reel.remainingWeightKg.toString());
+      let correction;
+      try {
+        correction = calculateReelWeightCorrection({
+          originalWeightKg: oldOriginalWeightKg,
+          remainingWeightKg: oldRemainingWeightKg,
+          newOriginalWeightKg
+        });
+      } catch (error) {
+        error.statusCode = 400;
+        throw error;
+      }
+
+      reel.originalWeightKg = mongoose.Types.Decimal128.fromString(correction.newOriginalWeightKg.toFixed(3));
+      reel.remainingWeightKg = mongoose.Types.Decimal128.fromString(correction.newRemainingWeightKg.toFixed(3));
+      reel.status = correction.status;
+      reel.weightSource = 'verified';
+      await reel.save({ session });
+
+      if (Math.abs(correction.deltaKg) >= 0.0005) {
+        await StockMovement.create([{
+          companyKey: 'sk-packaging',
+          movementDate: new Date(),
+          movementType: 'adjustment',
+          referenceId: reel._id,
+          referenceModel: 'ReelUnit',
+          itemType: 'reel',
+          specificationSummary: reel.reelWidthInches + '" | BF ' + reel.bf + ' | ' + reel.gsm + ' GSM | ' + reel.quality,
+          quantityChange: 0,
+          weightChangeKg: mongoose.Types.Decimal128.fromString(correction.deltaKg.toFixed(3)),
+          notes: 'Original reel weight corrected from ' + oldOriginalWeightKg.toFixed(3) + ' kg to ' +
+            correction.newOriginalWeightKg.toFixed(3) + ' kg. Reason: ' + reason,
+          performedBy: req.user._id
+        }], { session });
+      }
+
+      await writeAuditLog(req, {
+        action: 'stock.reel_weight_corrected',
+        entityType: 'ReelUnit',
+        entityId: reel._id,
+        entityLabel: reel.reelCode,
+        summary: 'Corrected original weight for reel ' + reel.reelCode + ' from ' +
+          oldOriginalWeightKg.toFixed(3) + ' kg to ' + correction.newOriginalWeightKg.toFixed(3) +
+          ' kg. Remaining stock changed from ' + oldRemainingWeightKg.toFixed(3) + ' kg to ' +
+          correction.newRemainingWeightKg.toFixed(3) + ' kg.',
+        metadata: {
+          reason,
+          oldOriginalWeightKg,
+          newOriginalWeightKg: correction.newOriginalWeightKg,
+          oldRemainingWeightKg,
+          newRemainingWeightKg: correction.newRemainingWeightKg,
+          consumedWeightKg: correction.consumedWeightKg,
+          deltaKg: correction.deltaKg
+        }
+      }, session);
+
+      result = {
+        reelCode: reel.reelCode,
+        originalWeightKg: correction.newOriginalWeightKg,
+        remainingWeightKg: correction.newRemainingWeightKg,
+        consumedWeightKg: correction.consumedWeightKg,
+        weightSource: 'verified',
+        status: correction.status
+      };
+    });
+
+    return res.json({ message: 'Reel weight corrected. Previously recorded consumption has been preserved.', reel: result });
+  } catch (error) {
+    console.error('[REEL WEIGHT CORRECTION] Failed:', error.message);
+    const statusCode = error.statusCode || (error.name === 'ValidationError' || error.name === 'CastError' ? 400 : 500);
+    return res.status(statusCode).json({
+      message: statusCode < 500 ? error.message : 'Reel weight correction failed. No stock changes were committed.'
+    });
   } finally {
     await session.endSession();
   }
