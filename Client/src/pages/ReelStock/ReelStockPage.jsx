@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from "react";
-import { Search, CalendarDays, Loader2 } from "lucide-react";
+import { Search, CalendarDays, Loader2, Pencil, X, Scale } from "lucide-react";
 import { inventoryService } from "../../services/inventoryService";
 
 export default function ReelStockPage() {
@@ -8,21 +8,80 @@ export default function ReelStockPage() {
   const [search, setSearch] = useState("");
   const [quality, setQuality] = useState("All qualities");
   const [stockFilter, setStockFilter] = useState("all");
+  const [physicalReels, setPhysicalReels] = useState([]);
+  const [reelSearch, setReelSearch] = useState("");
+  const [editingReel, setEditingReel] = useState(null);
+  const [correctedWeight, setCorrectedWeight] = useState("");
+  const [correctionReason, setCorrectionReason] = useState("Correcting older reel's received weight after physical verification");
+  const [correctionBusy, setCorrectionBusy] = useState(false);
+  const [correctionError, setCorrectionError] = useState("");
+  const [notice, setNotice] = useState("");
 
-  useEffect(() => {
-    const fetchStock = async () => {
-      try {
-        setLoading(true);
-        const stockData = await inventoryService.getReelStock();
-        setReels(stockData);
-      } catch (error) {
-        console.error("Failed to load reel stock:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchStock();
-  }, []);
+  const loadStock = async () => {
+    setLoading(true);
+    try {
+      const [stockData, physicalData] = await Promise.all([
+        inventoryService.getReelStock(),
+        inventoryService.getPhysicalReels()
+      ]);
+      setReels(stockData || []);
+      setPhysicalReels(physicalData || []);
+    } catch (error) {
+      console.error("Failed to load reel stock:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openWeightEditor = (reel) => {
+    setEditingReel(reel);
+    setCorrectedWeight(getWeight(reel.originalWeightKg).toFixed(3));
+    setCorrectionReason("Correcting older reel's received weight after physical verification");
+    setCorrectionError("");
+  };
+
+  const submitWeightCorrection = async (event) => {
+    event.preventDefault();
+    if (!editingReel || correctionBusy) return;
+    const target = Number(correctedWeight);
+    if (!Number.isFinite(target) || target <= 0) {
+      setCorrectionError("Enter a valid original received weight greater than zero.");
+      return;
+    }
+    if (correctionReason.trim().length < 5) {
+      setCorrectionError("Enter a reason of at least 5 characters.");
+      return;
+    }
+    setCorrectionBusy(true);
+    setCorrectionError("");
+    setNotice("");
+    try {
+      const result = await inventoryService.correctReelOriginalWeight(editingReel._id, {
+        newOriginalWeightKg: target,
+        reason: correctionReason.trim()
+      });
+      setNotice(result.message || "Reel weight corrected successfully.");
+      setEditingReel(null);
+      await loadStock();
+    } catch (error) {
+      setCorrectionError(error.response?.data?.message || error.message || "Unable to correct this reel weight.");
+    } finally {
+      setCorrectionBusy(false);
+    }
+  };
+
+  const getWeight = (value) => Number(value?.$numberDecimal ?? value?.toString?.() ?? value ?? 0);
+  const getReceivedDate = (reel) => reel.inwardReceiptId?.receiptDate || reel.openingStockAdjustmentId?.adjustmentDate || reel.createdAt;
+  const filteredPhysicalReels = useMemo(() => {
+    const term = reelSearch.trim().toLowerCase();
+    if (!term) return physicalReels;
+    return physicalReels.filter((reel) => [
+      reel.reelCode, reel.reelWidthInches, reel.bf, reel.gsm, reel.quality,
+      reel.supplierId?.name, reel.stockLocationLabel, reel.weightSource
+    ].join(" ").toLowerCase().includes(term));
+  }, [physicalReels, reelSearch]);
+
+  useEffect(() => { loadStock(); }, []);
 
   const totalReels = reels.reduce((total, item) => total + Number(item.reels || 0), 0);
   const totalWeight = reels.reduce((total, item) => total + Number(item.weight || 0), 0);
@@ -120,6 +179,56 @@ export default function ReelStockPage() {
           </table>
         </div>
       </div>
+
+      {notice && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div>}
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div><h2 className="font-semibold text-slate-900">Individual reels</h2><p className="mt-1 text-xs text-slate-500">Correct the original received weight of an older reel without changing its recorded consumption.</p></div>
+          <div className="relative w-full sm:max-w-sm"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input value={reelSearch} onChange={(event) => setReelSearch(event.target.value)} placeholder="Search reel ID, BF, GSM, supplier…" className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-blue-400" /></div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1050px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Reel ID</th><th className="px-4 py-3">Specification</th><th className="px-4 py-3 text-right">Original kg</th><th className="px-4 py-3 text-right">Remaining kg</th><th className="px-4 py-3">Supplier / location</th><th className="px-4 py-3">Received</th><th className="px-4 py-3">Weight basis</th><th className="px-4 py-3 text-right">Action</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredPhysicalReels.map((reel) => (
+                <tr key={reel._id} className="hover:bg-slate-50">
+                  <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-900">{reel.reelCode}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-600">{reel.reelWidthInches}" · BF {reel.bf} · {reel.gsm} GSM · {reel.quality}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">{getWeight(reel.originalWeightKg).toFixed(3)}</td>
+                  <td className="px-4 py-3 text-right font-semibold tabular-nums">{getWeight(reel.remainingWeightKg).toFixed(3)}</td>
+                  <td className="px-4 py-3 text-slate-600">{reel.supplierId?.name || "Opening stock"}<div className="text-xs text-slate-400">{reel.stockLocationLabel || "SK Godown"}</div></td>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-600">{new Date(getReceivedDate(reel)).toLocaleDateString("en-IN")}</td>
+                  <td className="px-4 py-3"><span className={`rounded-full px-2 py-1 text-xs font-medium ${reel.weightSource === "estimated" ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>{reel.weightSource === "estimated" ? "Estimated" : "Verified"}</span></td>
+                  <td className="px-4 py-3 text-right"><button type="button" onClick={() => openWeightEditor(reel)} className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"><Pencil size={13} /> Edit weight</button></td>
+                </tr>
+              ))}
+              {!filteredPhysicalReels.length && <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">No active reels match this search.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">Only active reels are editable. Consumed reels and supplier inward bills remain unchanged.</div>
+      </section>
+
+      {editingReel && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !correctionBusy) setEditingReel(null); }}>
+          <form onSubmit={submitWeightCorrection} className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div><div className="flex items-center gap-2 text-blue-700"><Scale size={17} /><span className="text-xs font-semibold uppercase tracking-wide">Reel weight correction</span></div><h3 className="mt-1 text-xl font-bold text-slate-900">{editingReel.reelCode}</h3><p className="mt-1 text-sm text-slate-500">{editingReel.reelWidthInches}" · BF {editingReel.bf} · {editingReel.gsm} GSM · {editingReel.quality}</p></div>
+              <button type="button" onClick={() => setEditingReel(null)} disabled={correctionBusy} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-sm">
+              <div><p className="text-xs text-slate-500">Current original</p><p className="mt-1 font-semibold tabular-nums">{getWeight(editingReel.originalWeightKg).toFixed(3)} kg</p></div>
+              <div><p className="text-xs text-slate-500">Current remaining</p><p className="mt-1 font-semibold tabular-nums">{getWeight(editingReel.remainingWeightKg).toFixed(3)} kg</p></div>
+            </div>
+            <label className="mt-4 block text-sm font-medium text-slate-700">Correct original received weight (kg)<input type="number" required min="0.001" step="0.001" value={correctedWeight} onChange={(event) => setCorrectedWeight(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-lg font-semibold tabular-nums outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" /></label>
+            <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs leading-5 text-blue-900"><strong>Stock impact:</strong> The difference is added to or deducted from remaining stock as well. Already-recorded consumption is preserved. This correction marks the weight as verified.</div>
+            <label className="mt-4 block text-sm font-medium text-slate-700">Reason for correction<textarea required minLength={5} maxLength={500} rows={2} value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500" /></label>
+            {correctionError && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{correctionError}</p>}
+            <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={correctionBusy} onClick={() => setEditingReel(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600">Cancel</button><button type="submit" disabled={correctionBusy} className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{correctionBusy && <Loader2 size={15} className="animate-spin" />}{correctionBusy ? "Saving..." : "Save correction"}</button></div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
