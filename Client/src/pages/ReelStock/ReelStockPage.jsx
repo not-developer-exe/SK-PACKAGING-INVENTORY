@@ -35,7 +35,7 @@ export default function ReelStockPage() {
 
   const openWeightEditor = (reel) => {
     setEditingReel(reel);
-    setCorrectedWeight(Number(reel.originalWeightKg?.toString?.() ?? reel.originalWeightKg).toFixed(3));
+    setCorrectedWeight(getWeight(reel.originalWeightKg).toFixed(3));
     setCorrectionReason("Correcting older reel's received weight after physical verification");
     setCorrectionError("");
   };
@@ -70,7 +70,7 @@ export default function ReelStockPage() {
     }
   };
 
-  const getWeight = (value) => Number(value?.toString?.() ?? value ?? 0);
+  const getWeight = (value) => Number(value?.$numberDecimal ?? value?.toString?.() ?? value ?? 0);
   const getReceivedDate = (reel) => reel.inwardReceiptId?.receiptDate || reel.openingStockAdjustmentId?.adjustmentDate || reel.createdAt;
   const filteredPhysicalReels = useMemo(() => {
     const term = reelSearch.trim().toLowerCase();
